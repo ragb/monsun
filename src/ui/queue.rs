@@ -1,0 +1,254 @@
+//! The queue page: what plays next on the selected player.
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+use quiet_list::{QuietList, Select};
+use serde_json::{Value, json};
+use wxdragon::prelude::*;
+
+use super::App;
+use super::commands as id;
+use crate::model::QueueItem;
+
+pub struct QueuePage {
+    pub panel: Panel,
+    pub list: QuietList<String>,
+    items: RefCell<Vec<QueueItem>>,
+    /// The queue whose items are shown.
+    shown: RefCell<Option<String>>,
+    /// The playing item, as the rows show it.
+    current: RefCell<Option<String>>,
+    /// Counts requests, so an old answer doesn't replace a newer one.
+    requests: Cell<u64>,
+}
+
+impl QueuePage {
+    pub fn new(parent: &Notebook) -> Self {
+        let panel = Panel::builder(parent).build();
+        let label = StaticText::builder(&panel).with_label("Queue:").build();
+        let list = QuietList::new(&panel, "Queue");
+        let sizer = BoxSizer::builder(Orientation::Vertical).build();
+        let gap = panel.from_dip_int(6);
+        sizer.add(&label, 0, SizerFlag::All, gap);
+        sizer.add(&list, 1, SizerFlag::Expand | SizerFlag::All, gap);
+        panel.set_sizer(sizer, true);
+        Self {
+            panel,
+            list,
+            items: RefCell::default(),
+            shown: RefCell::default(),
+            current: RefCell::default(),
+            requests: Cell::new(0),
+        }
+    }
+
+    pub fn bind(app: &Rc<App>) {
+        let list = &app.queue.list;
+        let weak = Rc::downgrade(app);
+        list.on_key_down(move |event| {
+            let (Some(app), WindowEventData::Keyboard(key)) = (weak.upgrade(), event) else { return false };
+            let command = match (key.get_key_code().unwrap_or(0), key.control_down(), key.shift_down(), key.alt_down()) {
+                (WXK_RETURN | WXK_NUMPAD_ENTER, false, false, false) => {
+                    app.play_queue_item();
+                    return true;
+                }
+                (WXK_DELETE | WXK_NUMPAD_DELETE, false, false, false) => id::QUEUE_REMOVE,
+                (WXK_UP, false, false, true) => id::QUEUE_UP,
+                (WXK_DOWN, false, false, true) => id::QUEUE_DOWN,
+                _ => return false,
+            };
+            app.command(command);
+            true
+        });
+        let weak = Rc::downgrade(app);
+        list.on_activate(move || {
+            if let Some(app) = weak.upgrade() {
+                app.play_queue_item();
+            }
+        });
+        let weak = Rc::downgrade(app);
+        list.on_space(move || {
+            if let Some(app) = weak.upgrade() {
+                app.command(id::PLAY_PAUSE);
+            }
+        });
+        let weak = Rc::downgrade(app);
+        list.on_context_menu(move || {
+            let Some(app) = weak.upgrade() else { return };
+            let Some(item) = app.queue.selected() else { return };
+            let mut menu = Menu::builder()
+                .append_item(id::OPEN, "&Play from here", "")
+                .append_item(id::QUEUE_REMOVE, "&Remove from the queue\tDelete", "")
+                .append_item(id::QUEUE_UP, "Move &up\tAlt+Up", "")
+                .append_item(id::QUEUE_DOWN, "Move &down\tAlt+Down", "")
+                .build();
+            if let Some(media) = &item.media {
+                menu.append_separator();
+                super::music::append_item_commands(&menu, media, false);
+            }
+            app.queue.list.popup_menu(&mut menu);
+        });
+    }
+
+    pub fn selected(&self) -> Option<QueueItem> {
+        let id = self.list.selected()?;
+        self.items.borrow().iter().find(|i| i.id == id).cloned()
+    }
+
+    fn show_rows(&self, current: Option<&str>, select: Select<String>) {
+        let items = self.items.borrow();
+        let rows = items.iter().map(|item| {
+            let label = item.label();
+            let label = if Some(item.id.as_str()) == current { format!("Now playing: {label}") } else { label };
+            (item.id.clone(), label)
+        });
+        let rows = rows.collect();
+        drop(items);
+        self.list.update_labelled(rows, select);
+        *self.current.borrow_mut() = current.map(str::to_owned);
+    }
+}
+
+impl App {
+    /// The ID of the queue the selected player plays from.
+    pub fn queue_id(&self) -> Option<String> {
+        let player = self.selected()?;
+        let live = self.live.borrow();
+        live.queue_of(&player).map(|q| q.id.clone())
+    }
+
+    /// Shows the selected player's queue, reading its items if it's another one than before.
+    pub fn refresh_queue(self: &Rc<Self>) {
+        let queue = self.queue_id();
+        if *self.queue.shown.borrow() != queue {
+            self.reload_queue();
+            return;
+        }
+        let live = self.live.borrow();
+        let current = queue.and_then(|q| live.queues.get(&q)).and_then(|q| q.current_item_id.clone());
+        drop(live);
+        if *self.queue.current.borrow() != current {
+            self.queue.show_rows(current.as_deref(), Select::Keep);
+        }
+    }
+
+    pub fn reload_queue(self: &Rc<Self>) {
+        const PAGE: usize = 500;
+        let page = &self.queue;
+        let request = page.requests.get() + 1;
+        page.requests.set(request);
+        let queue = self.queue_id();
+        let same = *page.shown.borrow() == queue;
+        page.shown.replace(queue.clone());
+        let (Some(queue), Some(client)) = (queue, self.client()) else {
+            page.items.borrow_mut().clear();
+            page.show_rows(None, Select::Start);
+            return;
+        };
+        let work = async move {
+            let mut items: Vec<QueueItem> = Vec::new();
+            for offset in (0..).step_by(PAGE) {
+                let args = json!({ "queue_id": queue, "limit": PAGE, "offset": offset });
+                let answer = client.call("player_queues/items", args).await?;
+                let rows = answer.as_array().map_or(0, Vec::len);
+                items.extend(answer.as_array().into_iter().flatten().filter_map(QueueItem::parse));
+                if rows < PAGE {
+                    break;
+                }
+            }
+            Ok::<_, crate::api::ApiError>(items)
+        };
+        self.work(work, move |app, items| {
+            let page = &app.queue;
+            if page.requests.get() != request {
+                return;
+            }
+            let items = match items {
+                Ok(items) => items,
+                Err(e) => return tracing::warn!("cannot read the queue: {e}"),
+            };
+            page.items.replace(items);
+            let live = app.live.borrow();
+            let queue = page.shown.borrow().clone().and_then(|q| live.queues.get(&q).cloned());
+            drop(live);
+            let current = queue.and_then(|q| q.current_item_id);
+            // Another queue starts at what's playing in it.
+            let select = match &current {
+                _ if same => Select::Keep,
+                Some(current) => Select::Key(current.clone()),
+                None => Select::Start,
+            };
+            page.show_rows(current.as_deref(), select);
+        });
+    }
+
+    pub fn play_queue_item(self: &Rc<Self>) {
+        if let (Some(item), Some(queue)) = (self.queue.selected(), self.queue_id()) {
+            self.send("player_queues/play_index", json!({ "queue_id": queue, "index": item.id }), "Cannot play it");
+        }
+    }
+
+    fn queue_command(self: &Rc<Self>, command: &'static str, more: Value, failed: &'static str) {
+        let Some(queue) = self.queue_id() else {
+            return self.report("The selected player has no queue");
+        };
+        let mut args = json!({ "queue_id": queue });
+        if let (Some(args), Value::Object(more)) = (args.as_object_mut(), more) {
+            args.extend(more);
+        }
+        self.send(command, args, failed);
+    }
+
+    pub fn move_queue_item(self: &Rc<Self>, by: i32) {
+        let Some(item) = self.queue.selected() else { return };
+        self.queue_command(
+            "player_queues/move_item",
+            json!({ "queue_item_id": item.id, "pos_shift": by }),
+            "Cannot move it",
+        );
+        // The row keeps the focus as it moves, so nothing would be said.
+        let index = self.queue.list.selected_index().unwrap_or(0);
+        let last = self.queue.list.len().saturating_sub(1);
+        let place = index.saturating_add_signed(by as isize).min(last);
+        self.speech.say(&if place == index { "Cannot move further".into() } else { format!("Moved to {}", place + 1) });
+    }
+
+    pub fn remove_queue_item(self: &Rc<Self>) {
+        if let Some(item) = self.queue.selected() {
+            self.queue_command("player_queues/delete_item", json!({ "item_id_or_index": item.id }), "Cannot remove it");
+        }
+    }
+
+    pub fn clear_queue(self: &Rc<Self>) {
+        if super::dialogs::confirm(&self.frame, "Take everything out of the queue and stop?", "Clear the queue") {
+            self.queue_command("player_queues/clear", Value::Null, "Cannot clear the queue");
+        }
+    }
+
+    pub fn save_queue(self: &Rc<Self>) {
+        if let Some(name) = wx_utils::prompt_text(&self.frame, "Playlist &name:", "Save the queue as a playlist") {
+            self.queue_command("player_queues/save_as_playlist", json!({ "name": name }), "Cannot save the playlist");
+        }
+    }
+
+    pub fn toggle_shuffle(self: &Rc<Self>) {
+        let on = !self.with_queue(|q| q.shuffle).unwrap_or(false);
+        self.queue_command("player_queues/shuffle", json!({ "shuffle_enabled": on }), "Cannot shuffle");
+        self.speech.say(if on { "Shuffle on" } else { "Shuffle off" });
+    }
+
+    pub fn toggle_autoplay(self: &Rc<Self>) {
+        let on = !self.with_queue(|q| q.autoplay).unwrap_or(false);
+        self.queue_command("player_queues/autoplay", json!({ "autoplay_enabled": on }), "Cannot change it");
+    }
+
+    pub fn set_repeat(self: &Rc<Self>, repeat: crate::model::Repeat) {
+        self.queue_command("player_queues/repeat", json!({ "repeat_mode": repeat.id() }), "Cannot change repeat");
+    }
+
+    fn with_queue<T>(&self, read: impl FnOnce(&crate::model::Queue) -> T) -> Option<T> {
+        let queue = self.queue_id()?;
+        self.live.borrow().queues.get(&queue).map(read)
+    }
+}

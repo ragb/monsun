@@ -1,0 +1,916 @@
+//! The window, made of native controls and lists that screen readers know.
+//!
+//! - A label is created right before its control: Windows takes the control's
+//!   name and the tab order from that.
+//! - Every command is in the menu bar with its key.
+//! - Nothing updates a control the user is on, unless it really changed.
+
+mod bar;
+mod choosers;
+mod commands;
+mod dialogs;
+mod hotkeys;
+mod live;
+mod music;
+mod players;
+mod queue;
+mod settings;
+mod sign_in;
+mod speech;
+mod tray;
+
+use std::cell::{Cell, RefCell};
+use std::future::Future;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use anyhow::{Result, anyhow};
+use sendspin::audio::AppliedControls;
+use serde_json::{Value, json};
+use wx_utils::global_hotkeys::GlobalHotkeys;
+use wx_utils::shortcuts::KeyChord;
+use wx_utils::tasks::{sleep, spawn_for};
+use wx_utils::tray::Visibility;
+use wx_utils::{post_to_ui, window_geometry};
+use wxdragon::prelude::*;
+
+use crate::api::{ApiError, Client, Event, normalize_server_url};
+use crate::config::{self, Config};
+use crate::instance::{Ask, Instance};
+use crate::model::PlayState;
+use crate::player::{self, LocalPlayer, Status};
+use crate::secrets;
+use crate::session::{Session, Update};
+use bar::Bar;
+use commands as id;
+use hotkeys::{Act, Hotkey, Hotkeys, Target};
+use live::{Changed, Live};
+use music::MusicPage;
+use players::PlayersPage;
+use queue::QueuePage;
+use speech::Speech;
+use tray::Tray;
+
+thread_local! {
+    static APP: RefCell<Option<Rc<App>>> = const { RefCell::new(None) };
+}
+
+/// Runs `act` on the app, if it's still there.
+fn with_app(act: impl FnOnce(&Rc<App>)) {
+    // Cloned out first: `act` may open a dialog, and more comes in while it's open.
+    if let Some(app) = APP.with(|a| a.borrow().clone()) {
+        act(&app);
+    }
+}
+
+pub fn run(instance: Instance, hidden: bool) -> Result<()> {
+    wxdragon::main(move |wx| {
+        wx.set_app_name(crate::APP_NAME);
+        wx.set_app_display_name(crate::APP_NAME);
+        let app = App::new();
+        APP.with(|a| *a.borrow_mut() = Some(Rc::clone(&app)));
+        instance.listen(|ask| {
+            if ask == Ask::Exit {
+                // Should the window be stuck, the program still ends while the installer waits.
+                std::thread::spawn(|| {
+                    std::thread::sleep(EXIT_WAIT);
+                    tracing::warn!("the window didn't close; quitting anyway");
+                    std::process::exit(0);
+                });
+            }
+            post_to_ui(move || {
+                with_app(|app| match ask {
+                    Ask::Show => app.visibility.come_forward(),
+                    Ask::Exit => app.exit(),
+                });
+            });
+        });
+        app.start(hidden);
+    })
+    .map_err(|e| anyhow!("cannot start the window: {e}"))
+}
+
+/// How long a start in the notification area waits for the icon before showing the window instead.
+const TRAY_WAIT: Duration = Duration::from_secs(60);
+
+/// How long the app takes to quit at most when another copy asks, which waits a little longer.
+const EXIT_WAIT: Duration = Duration::from_secs(8);
+
+/// The server the app is signed in to.
+struct Account {
+    url: url::Url,
+    token: String,
+}
+
+pub struct App {
+    frame: Frame,
+    visibility: Rc<Visibility>,
+    pages: Notebook,
+    music: MusicPage,
+    queue: QueuePage,
+    players: PlayersPage,
+    bar: Bar,
+    speech: Speech,
+    config: RefCell<Config>,
+    /// Settings changed since they were last written.
+    unsaved: Cell<bool>,
+    live: RefCell<Live>,
+    account: RefCell<Option<Account>>,
+    client: RefCell<Option<Client>>,
+    session: RefCell<Option<Session>>,
+    /// Numbers the sessions, so that nothing from an old one is taken for the new one's.
+    session_number: Cell<u64>,
+    local: RefCell<Option<LocalPlayer>>,
+    local_status: RefCell<Status>,
+    local_number: Cell<u64>,
+    /// This computer's Sendspin ID, once there is one.
+    client_id: RefCell<Option<String>>,
+    /// The track last seen on the selected player, to say new ones.
+    track: RefCell<Option<String>>,
+    hotkeys: RefCell<Option<GlobalHotkeys>>,
+    tray: RefCell<Option<Tray>>,
+    /// When the app started without a window, until its icon shows.
+    hidden_since: Cell<Option<Instant>>,
+    timer: Timer<Frame>,
+    quitting: Cell<bool>,
+}
+
+impl App {
+    fn new() -> Rc<Self> {
+        let config = Config::load();
+        let frame = Frame::builder().with_title(crate::APP_NAME).build();
+        window_geometry::apply_defaults(&frame, Size::new(980, 640), Size::new(700, 440));
+        let rect = config.window.map(|[x, y, w, h]| Rect { x, y, width: w, height: h });
+        window_geometry::restore(&frame, window_geometry::WindowGeometry { rect, maximized: config.maximized });
+        icon::set_window_icon(&frame);
+
+        let panel = Panel::builder(&frame).build();
+        let pages = Notebook::builder(&panel).build();
+        let music = MusicPage::new(&pages);
+        let queue = QueuePage::new(&pages);
+        let players = PlayersPage::new(&pages);
+        pages.add_page(&music.panel, "Music", true, None);
+        pages.add_page(&queue.panel, "Queue", false, None);
+        pages.add_page(&players.panel, "Players", false, None);
+        let (bar, controls) = Bar::new(&panel);
+        let speech = Speech::new(StaticText::builder(&panel).with_label("").build());
+        let sizer = BoxSizer::builder(Orientation::Vertical).build();
+        let gap = panel.from_dip_int(8);
+        sizer.add(&pages, 1, SizerFlag::Expand | SizerFlag::All, gap);
+        sizer.add_sizer(&controls, 0, SizerFlag::Expand | SizerFlag::Left | SizerFlag::Right | SizerFlag::Bottom, gap);
+        panel.set_sizer(sizer, true);
+        frame.set_menu_bar(commands::menu_bar());
+        frame.create_status_bar(2, 0, -1, "status").set_status_widths(&[-3, -2]);
+
+        let app = Rc::new(Self {
+            visibility: Rc::new(Visibility::new(frame)),
+            timer: Timer::new(&frame),
+            frame,
+            pages,
+            music,
+            queue,
+            players,
+            bar,
+            speech,
+            config: RefCell::new(config),
+            unsaved: Cell::new(false),
+            live: RefCell::default(),
+            account: RefCell::default(),
+            client: RefCell::default(),
+            session: RefCell::default(),
+            session_number: Cell::new(0),
+            local: RefCell::default(),
+            local_status: RefCell::new(Status::Stopped),
+            local_number: Cell::new(0),
+            client_id: RefCell::default(),
+            track: RefCell::default(),
+            hotkeys: RefCell::default(),
+            tray: RefCell::default(),
+            hidden_since: Cell::new(None),
+            quitting: Cell::new(false),
+        });
+        app.bind();
+        app
+    }
+
+    fn bind(self: &Rc<Self>) {
+        MusicPage::bind(self);
+        QueuePage::bind(self);
+        PlayersPage::bind(self);
+        Bar::bind(self);
+
+        let weak = Rc::downgrade(self);
+        self.frame.on_menu(move |event| {
+            if let Some(app) = weak.upgrade() {
+                app.command(event.get_id());
+            }
+        });
+        let weak = Rc::downgrade(self);
+        self.frame.on_close(move |event| {
+            let Some(app) = weak.upgrade() else { return };
+            let WindowEventData::General(close) = &event else { return };
+            // Windows shutting down can't be put off.
+            if app.stays_in_tray() && !app.quitting.get() && close.can_veto() {
+                close.veto();
+                close.skip(false);
+                app.visibility.hide();
+                return;
+            }
+            app.shut_down();
+        });
+        let minimized = Rc::downgrade(self);
+        self.visibility.hide_when_minimized(
+            move || minimized.upgrade().is_some_and(|app| app.stays_in_tray()),
+            || {},
+        );
+        let weak = Rc::downgrade(self);
+        self.timer.on_tick(move |_| {
+            if let Some(app) = weak.upgrade() {
+                app.refresh_position();
+                app.check_tray();
+                if app.unsaved.take() {
+                    app.save();
+                }
+            }
+        });
+        self.timer.start(1000, false);
+    }
+
+    fn start(self: &Rc<Self>, hidden: bool) {
+        let tray = Tray::new(|command| {
+            // Out of the icon's own event, which must be over before the icon can go.
+            post_to_ui(move || with_app(|app| app.command(command)));
+        });
+        *self.tray.borrow_mut() = tray;
+        if hidden {
+            self.hidden_since.set(Some(Instant::now()));
+        } else {
+            self.show_window();
+        }
+        self.register_hotkeys();
+        self.refresh();
+
+        let config = self.config.borrow();
+        let saved = normalize_server_url(&config.server_url).ok().zip(secrets::load(&config.server_id));
+        drop(config);
+        match saved {
+            Some((url, token)) => self.connect(Account { url, token }),
+            None => {
+                self.status("Not signed in");
+                if self.frame.is_shown() {
+                    // Once the window is up, so the dialog is over it.
+                    post_to_ui(|| with_app(App::sign_in));
+                }
+            }
+        }
+    }
+
+    fn show_window(&self) {
+        self.hidden_since.set(None);
+        self.frame.show(true);
+        self.music.places.set_focus();
+    }
+
+    fn has_tray_icon(&self) -> bool {
+        self.tray.borrow().as_ref().is_some_and(Tray::is_shown)
+    }
+
+    fn stays_in_tray(&self) -> bool {
+        self.config.borrow().keep_in_tray && self.has_tray_icon()
+    }
+
+    /// Puts the icon up once Windows can show it. A hidden app without one would be out of reach.
+    fn check_tray(&self) {
+        if let Some(tray) = &*self.tray.borrow() {
+            tray.show();
+        }
+        if self.has_tray_icon() {
+            self.hidden_since.set(None);
+        } else if self.hidden_since.get().is_some_and(|since| since.elapsed() > TRAY_WAIT) {
+            tracing::warn!("no icon in the notification area; showing the window");
+            self.show_window();
+        }
+    }
+
+    fn save(&self) {
+        if let Err(e) = self.config.borrow().save() {
+            tracing::error!("cannot save the settings: {e:#}");
+        }
+    }
+
+    /// Quits, whatever is open.
+    fn exit(self: &Rc<Self>) {
+        self.quitting.set(true);
+        // Closing the window under a dialog upsets wxWidgets, so once they're gone.
+        if !self.frame.is_shown() && self.visibility.has_dialog() {
+            // Hidden along with the window; it answers only when shown.
+            self.visibility.come_forward();
+        }
+        if dialogs::close_all() {
+            let weak = Rc::downgrade(self);
+            spawn_for(&self.frame, async move {
+                sleep(Duration::from_millis(100)).await;
+                if let Some(app) = weak.upgrade() {
+                    app.exit();
+                }
+            });
+            return;
+        }
+        self.frame.close(true);
+    }
+
+    /// The last things, as the window closes. The player on this computer goes with the app.
+    fn shut_down(&self) {
+        tracing::info!("closing");
+        self.quitting.set(true);
+        self.timer.stop();
+        let geometry = window_geometry::capture(&self.frame);
+        {
+            let mut config = self.config.borrow_mut();
+            if let Some(rect) = geometry.rect {
+                config.window = Some([rect.x, rect.y, rect.width, rect.height]);
+            }
+            config.maximized = geometry.maximized;
+        }
+        self.save();
+        self.hotkeys.take();
+        if let Some(tray) = self.tray.take() {
+            tray.remove();
+        }
+        self.stop_local();
+        self.session.take();
+        APP.with(|a| a.borrow_mut().take());
+    }
+
+    // Saying things
+
+    fn status(&self, text: &str) {
+        self.frame.set_status_text(text, 0);
+    }
+
+    /// Shows `text` in the status bar and says it.
+    fn report(&self, text: &str) {
+        self.status(text);
+        self.speech.say_after(text);
+    }
+
+    // Talking to the server
+
+    fn client(&self) -> Option<Client> {
+        self.client.borrow().clone()
+    }
+
+    fn is_connected(&self) -> bool {
+        self.client.borrow().is_some()
+    }
+
+    /// Does `work` in the background, then `done` with its result here.
+    fn work<T: Send + 'static>(
+        self: &Rc<Self>,
+        work: impl Future<Output = T> + Send + 'static,
+        done: impl FnOnce(&Rc<Self>, T) + 'static,
+    ) {
+        let work = crate::rt().spawn(work);
+        let weak = Rc::downgrade(self);
+        spawn_for(&self.frame, async move {
+            if let (Ok(result), Some(app)) = (work.await, weak.upgrade()) {
+                done(&app, result);
+            }
+        });
+    }
+
+    fn ask(
+        self: &Rc<Self>,
+        command: &'static str,
+        args: Value,
+        done: impl FnOnce(&Rc<Self>, Result<Value, ApiError>) + 'static,
+    ) {
+        let Some(client) = self.client() else { return self.report("Not connected") };
+        self.work(async move { client.call(command, args).await }, done);
+    }
+
+    /// Sends a command whose effect comes back as an event. If it fails, says so.
+    fn send(self: &Rc<Self>, command: &'static str, args: Value, failed: &'static str) {
+        self.ask(command, args, move |app, answer| {
+            if let Err(e) = answer {
+                tracing::warn!("{command}: {e}");
+                app.report(&format!("{failed}: {e}"));
+            }
+        });
+    }
+
+    fn sign_in(self: &Rc<Self>) {
+        let address = self.config.borrow().server_url.clone();
+        let Some(signed_in) = sign_in::run(&self.frame, &address) else { return };
+        if let Err(e) = secrets::store(&signed_in.server_id, &signed_in.token) {
+            dialogs::message(
+                &self.frame,
+                format!("You are signed in, but will have to sign in again next time: {e:#}"),
+                crate::APP_NAME,
+            );
+        }
+        let first = {
+            let mut config = self.config.borrow_mut();
+            config.server_url = signed_in.url.to_string();
+            config.server_id = signed_in.server_id;
+            !config.set_up
+        };
+        self.save();
+        if first {
+            // On a copy: the dialog runs events, and those read the settings.
+            let mut config = self.config.borrow().clone();
+            settings::first_run(&self.frame, &mut config);
+            config.set_up = true;
+            self.config.replace(config);
+            self.save();
+        }
+        self.disconnect();
+        self.connect(Account { url: signed_in.url, token: signed_in.token });
+    }
+
+    fn sign_out(self: &Rc<Self>) {
+        if self.account.borrow().is_none() {
+            return self.report("Not signed in");
+        }
+        let question = "Sign out of Music Assistant? This computer stops being a player until you sign in again.";
+        if !dialogs::confirm(&self.frame, question, "Sign out") {
+            return;
+        }
+        let server_id = self.config.borrow().server_id.clone();
+        if let Err(e) = secrets::clear(&server_id) {
+            dialogs::message(&self.frame, format!("{e:#}"), crate::APP_NAME);
+        }
+        // Best effort: it makes the token worthless on the server too.
+        if let Some(client) = self.client() {
+            self.stop_local();
+            self.work(async move { drop(client.call("auth/logout", json!({})).await) }, |app, ()| app.disconnect());
+        } else {
+            self.disconnect();
+        }
+        self.report("Signed out");
+    }
+
+    fn connect(self: &Rc<Self>, account: Account) {
+        let number = self.session_number.get() + 1;
+        self.session_number.set(number);
+        let session = Session::start(account.url.clone(), account.token.clone(), move |update| {
+            post_to_ui(move || {
+                with_app(|app| {
+                    if app.session_number.get() == number {
+                        app.on_update(update);
+                    }
+                });
+            });
+        });
+        self.session.replace(Some(session));
+        self.account.replace(Some(account));
+        self.start_local();
+    }
+
+    fn disconnect(self: &Rc<Self>) {
+        self.session_number.set(self.session_number.get() + 1);
+        self.session.take();
+        self.client.take();
+        self.account.take();
+        self.stop_local();
+        self.live.replace(Live::default());
+        self.music.reset();
+        self.refresh();
+        self.reload_queue();
+    }
+
+    fn on_update(self: &Rc<Self>, update: Update) {
+        match update {
+            Update::Connecting => self.status("Connecting…"),
+            Update::Connected { client, server_name, user_name, .. } => {
+                self.client.replace(Some(client.clone()));
+                self.config.borrow_mut().user_name = user_name;
+                self.unsaved.set(true);
+                self.report(&format!("Connected to {server_name}"));
+                let work = async move {
+                    let players = client.call("players/all", json!({})).await?;
+                    let queues = client.call("player_queues/all", json!({})).await?;
+                    Ok::<_, ApiError>((players, queues))
+                };
+                self.work(work, |app, answer| match answer {
+                    Ok((players, queues)) => {
+                        app.live.replace(Live::new(&players, &queues));
+                        app.refresh();
+                        app.reload_queue();
+                        app.open_first();
+                    }
+                    Err(e) => app.report(&format!("Cannot read the players: {e}")),
+                });
+            }
+            Update::Event(event) => self.on_event(&event),
+            Update::Lost(reason) => {
+                // Said once, not at every new try.
+                if self.client.take().is_some() {
+                    self.speech.say_after("Connection lost. Trying again.");
+                }
+                self.live.replace(Live::default());
+                self.refresh();
+                self.status(&format!("{reason}. Trying again."));
+            }
+            Update::SignInExpired => {
+                self.disconnect();
+                self.report("The sign-in has expired. Sign in again from the File menu.");
+                if self.frame.is_shown() && !dialogs::any_open() {
+                    self.sign_in();
+                } else if let Some(tray) = &*self.tray.borrow() {
+                    tray.balloon("The sign-in has expired. Open Monsun to sign in again.");
+                }
+            }
+        }
+    }
+
+    fn on_event(self: &Rc<Self>, event: &Event) {
+        // Out of the match, whose arms need the state themselves.
+        let changed = self.live.borrow_mut().apply(event);
+        match changed {
+            Changed::Nothing => {}
+            Changed::State => self.refresh(),
+            Changed::QueueItems(queue) => {
+                self.refresh();
+                if self.queue_id().as_ref() == Some(&queue) {
+                    self.reload_queue();
+                }
+            }
+        }
+    }
+
+    /// Shows the players' state as it is now.
+    fn refresh(self: &Rc<Self>) {
+        self.refresh_bar();
+        self.refresh_players();
+        self.refresh_queue();
+        let text = self.now_playing_text();
+        let title = match self.selected() {
+            Some(player) if player.state != PlayState::Idle => format!("{text} - {}", crate::APP_NAME),
+            _ => crate::APP_NAME.to_owned(),
+        };
+        if self.frame.get_title() != title {
+            self.frame.set_title(&title);
+            if let Some(tray) = &*self.tray.borrow() {
+                // Windows cuts tooltips off at 127 characters.
+                tray.set_tooltip(&title.chars().take(120).collect::<String>());
+            }
+        }
+        self.refresh_local_status();
+        self.say_new_track(&text);
+    }
+
+    fn say_new_track(&self, text: &str) {
+        let Some(player) = self.selected().filter(|p| p.state == PlayState::Playing) else { return };
+        let track = Some(format!("{}{:?}{:?}", player.id, player.title, player.artist));
+        let before = self.track.replace(track.clone());
+        // Not the first one seen: the user just chose the player or the music.
+        if before.is_some() && before != track && player.title.is_some() && self.config.borrow().announce_tracks {
+            self.speech.say_after(text);
+        }
+    }
+
+    // The player on this computer
+
+    fn client_id(&self) -> Option<String> {
+        if self.client_id.borrow().is_none() {
+            *self.client_id.borrow_mut() = player::client_id(&config::config_dir());
+        }
+        self.client_id.borrow().clone()
+    }
+
+    fn start_local(self: &Rc<Self>) {
+        self.stop_local();
+        let config = self.config.borrow();
+        let account = self.account.borrow();
+        let Some(account) = account.as_ref().filter(|_| config.player_enabled) else { return };
+        let settings = player::Settings {
+            server: account.url.clone(),
+            token: account.token.clone(),
+            name: config.player_name.clone(),
+            device: config.output_device.clone(),
+            volume: config.player_volume,
+            muted: config.player_muted,
+            static_delay_ms: config.static_delay_ms,
+            data_dir: config::config_dir(),
+            silent: std::env::var_os("MONSUN_SILENT").is_some(),
+        };
+        let number = self.local_number.get() + 1;
+        self.local_number.set(number);
+        // What an old player still had to say is not about this one.
+        let current = move |app: &Rc<Self>| app.local_number.get() == number;
+        let local = LocalPlayer::start(
+            settings,
+            move |status| {
+                post_to_ui(move || with_app(|app| if current(app) { app.on_local_status(status) }));
+            },
+            move |controls| {
+                post_to_ui(move || with_app(|app| if current(app) { app.on_local_controls(&controls) }));
+            },
+        );
+        self.local.replace(Some(local));
+    }
+
+    fn stop_local(&self) {
+        self.local_number.set(self.local_number.get() + 1);
+        if let Some(local) = self.local.take() {
+            local.stop();
+        }
+        self.local_status.replace(Status::Stopped);
+        self.refresh_local_status();
+    }
+
+    fn on_local_status(&self, status: Status) {
+        tracing::debug!("player: {status:?}");
+        if let Status::NoSound(reason) = &status {
+            self.speech.say_after(&format!("No sound on this computer: {reason}"));
+        }
+        self.local_status.replace(status);
+        self.refresh_local_status();
+    }
+
+    /// The volume follows the player over restarts, wherever it was changed.
+    fn on_local_controls(&self, now: &AppliedControls) {
+        let mut config = self.config.borrow_mut();
+        config.player_volume = now.volume;
+        config.player_muted = now.muted;
+        config.static_delay_ms = now.static_delay_ms;
+        self.unsaved.set(true);
+    }
+
+    fn refresh_local_status(&self) {
+        let text = match &*self.local_status.borrow() {
+            Status::Stopped if self.config.borrow().player_enabled => String::new(),
+            Status::Stopped => "This computer is not a player".into(),
+            Status::Connecting => "This computer: connecting…".into(),
+            Status::Ready => "This computer: ready to play".into(),
+            Status::Playing(format) => format!("This computer: {format}"),
+            Status::NoSound(reason) => format!("This computer: no sound, {reason}"),
+            Status::Failed(reason) => format!("This computer: {reason}"),
+        };
+        self.frame.set_status_text(&text, 1);
+    }
+
+    fn toggle_local(self: &Rc<Self>) {
+        let on = !self.config.borrow().player_enabled;
+        self.config.borrow_mut().player_enabled = on;
+        self.unsaved.set(true);
+        if on {
+            self.start_local();
+        } else {
+            self.stop_local();
+        }
+        self.refresh();
+        self.report(if on { "This computer is a player" } else { "This computer is not a player" });
+    }
+
+    fn change_settings(self: &Rc<Self>) {
+        let before = self.config.borrow().clone();
+        // On a copy: the dialog runs events, and those read the settings.
+        let mut edited = before.clone();
+        if !settings::show(&self.frame, &mut edited) {
+            return;
+        }
+        {
+            // Only what the dialog has, as the volume may have changed under it.
+            let mut config = self.config.borrow_mut();
+            config.player_enabled = edited.player_enabled;
+            config.player_name.clone_from(&edited.player_name);
+            config.output_device.clone_from(&edited.output_device);
+            config.static_delay_ms = edited.static_delay_ms;
+            config.announce_tracks = edited.announce_tracks;
+            config.keep_in_tray = edited.keep_in_tray;
+        }
+        self.save();
+        let player = |c: &Config| (c.player_enabled, c.player_name.clone(), c.output_device.clone(), c.static_delay_ms);
+        if player(&before) != player(&edited) {
+            self.start_local();
+        }
+        self.refresh();
+    }
+
+    // Global hotkeys
+
+    fn register_hotkeys(self: &Rc<Self>) -> Vec<KeyChord> {
+        // The old ones go first, or they'd be in the way.
+        self.hotkeys.take();
+        let bindings = Hotkeys(self.config.borrow().hotkeys.clone()).bindings();
+        let (registered, failed) = GlobalHotkeys::register(bindings, |hotkey: Hotkey| {
+            post_to_ui(move || with_app(|app| app.hotkey(hotkey)));
+        });
+        self.hotkeys.replace(registered);
+        for chord in &failed {
+            tracing::warn!("another program has the hotkey {}", chord.to_shortcut_string());
+        }
+        failed
+    }
+
+    fn change_hotkeys(self: &Rc<Self>) {
+        let current = Hotkeys(self.config.borrow().hotkeys.clone());
+        // Given back meanwhile, so that pressing one in the dialog types it there.
+        self.hotkeys.take();
+        let changed = dialogs::shortcuts(&self.frame, &current);
+        if let Some(changed) = changed {
+            self.config.borrow_mut().hotkeys = changed.0;
+            self.save();
+        }
+        let failed = self.register_hotkeys();
+        if !failed.is_empty() {
+            let keys: Vec<String> = failed.iter().map(KeyChord::to_display_string).collect();
+            let message = format!("Another program already uses these keys, so they won't work here:\n{}", keys.join("\n"));
+            dialogs::message(&self.frame, message, "Global hotkeys");
+        }
+    }
+
+    fn hotkey(self: &Rc<Self>, (target, act): Hotkey) {
+        let command = match act {
+            Act::ShowWindow => return self.visibility.toggle(),
+            Act::NextPlayer => return self.select_next_player(),
+            Act::PlayPause => id::PLAY_PAUSE,
+            Act::Stop => id::STOP,
+            Act::Previous => id::PREVIOUS,
+            Act::Next => id::NEXT,
+            Act::VolumeUp => id::VOLUME_UP,
+            Act::VolumeDown => id::VOLUME_DOWN,
+            Act::Mute => id::MUTE,
+            Act::WhatsPlaying => id::WHATS_PLAYING,
+        };
+        if !self.is_connected() {
+            return self.speech.say("Monsun is not connected");
+        }
+        let player = match target {
+            Target::ThisComputer => self.here().filter(|p| p.available),
+            Target::Selected => self.selected(),
+        };
+        match (player, target) {
+            (Some(player), _) => self.player_command(command, &player),
+            (None, Target::ThisComputer) => self.speech.say("This computer is not a player now"),
+            (None, Target::Selected) => self.speech.say("No player"),
+        }
+    }
+
+    // Commands
+
+    /// Does what a command says to `player`.
+    fn player_command(self: &Rc<Self>, command: Id, player: &crate::model::Player) {
+        let simple = |command: &'static str| {
+            self.send(command, json!({ "player_id": player.id }), "It didn't work");
+        };
+        match command {
+            id::PLAY_PAUSE => simple("players/cmd/play_pause"),
+            id::STOP => simple("players/cmd/stop"),
+            id::PREVIOUS => simple("players/cmd/previous"),
+            id::NEXT => simple("players/cmd/next"),
+            id::REWIND => self.skip_seconds(player, -10),
+            id::FORWARD => self.skip_seconds(player, 10),
+            id::VOLUME_UP => self.change_volume(player, 5),
+            id::VOLUME_DOWN => self.change_volume(player, -5),
+            id::MUTE => self.toggle_mute(player),
+            id::WHATS_PLAYING => {
+                let text = bar::describe_playing(&self.live.borrow(), player);
+                self.speech.say(&format!("{text}. {}", player.name));
+            }
+            id::SELECT_PLAYER => self.select_player(&player.id, true),
+            id::GROUP => self.group_dialog(player),
+            id::UNGROUP => simple("players/cmd/ungroup"),
+            id::TRANSFER => self.transfer_dialog(player),
+            id::SLEEP_TIMER => self.sleep_dialog(player),
+            id::POWER => {
+                let on = player.powered == Some(false);
+                self.send("players/cmd/power", json!({ "player_id": player.id, "powered": on }), "It didn't work");
+            }
+            _ => {}
+        }
+    }
+
+    fn command(self: &Rc<Self>, command: Id) {
+        match command {
+            id::SIGN_IN => self.sign_in(),
+            id::SIGN_OUT => self.sign_out(),
+            id::SETTINGS => self.change_settings(),
+            id::HOTKEYS => self.change_hotkeys(),
+            id::HIDE => {
+                if self.has_tray_icon() {
+                    self.visibility.hide();
+                }
+            }
+            id::SHOW => self.visibility.come_forward(),
+            id::EXIT => self.exit(),
+
+            id::OPEN if self.pages.selection() == 1 => self.play_queue_item(),
+            id::OPEN if self.pages.selection() == 0 => self.open_or_play(),
+            id::PLAY => self.play_item(None, Value::Null),
+            id::PLAY_REPLACE => self.play_item(Some("replace"), Value::Null),
+            id::PLAY_NEXT => self.play_item(Some("next"), Value::Null),
+            id::ADD_TO_QUEUE => self.play_item(Some("add"), Value::Null),
+            id::START_RADIO => self.play_item(None, json!({ "radio_mode": true })),
+            id::FAVORITE => self.toggle_favorite(),
+            id::IN_LIBRARY => self.toggle_library(),
+            id::ADD_TO_PLAYLIST => self.add_to_playlist(),
+            id::REMOVE_FROM_PLAYLIST => self.remove_from_playlist(),
+            id::GO_TO_ARTIST => self.go_to_artist(),
+            id::GO_TO_ALBUM => self.go_to_album(),
+            id::SIMILAR => self.show_similar(),
+
+            id::SHUFFLE => self.toggle_shuffle(),
+            id::REPEAT_OFF => self.set_repeat(crate::model::Repeat::Off),
+            id::REPEAT_ONE => self.set_repeat(crate::model::Repeat::One),
+            id::REPEAT_ALL => self.set_repeat(crate::model::Repeat::All),
+            id::AUTOPLAY => self.toggle_autoplay(),
+            id::QUEUE_REMOVE => self.remove_queue_item(),
+            id::QUEUE_UP => self.move_queue_item(-1),
+            id::QUEUE_DOWN => self.move_queue_item(1),
+            id::QUEUE_SAVE => self.save_queue(),
+            id::QUEUE_CLEAR => self.clear_queue(),
+
+            id::PAGE_MUSIC => self.show_page(0),
+            id::PAGE_QUEUE => self.show_page(1),
+            id::PAGE_PLAYERS => self.show_page(2),
+            id::NEXT_PANE => self.next_pane(),
+            id::SEARCH => {
+                self.pages.set_selection(0);
+                self.music.search.set_focus();
+                self.music.search.select_all();
+            }
+            id::BACK => {
+                self.pages.set_selection(0);
+                self.go_back();
+            }
+            id::REFRESH => match self.pages.selection() {
+                0 => self.refresh_music(),
+                _ => self.reload_queue(),
+            },
+            id::NEXT_PLAYER => self.select_next_player(),
+            id::PLAY_HERE => self.toggle_local(),
+            id::OPEN_LOGS => {
+                launch_default_application(&config::log_dir().to_string_lossy());
+            }
+            id::ABOUT => dialogs::message(
+                &self.frame,
+                format!(
+                    "Monsun {}\nAn accessible Music Assistant client and Sendspin player.\n\n\
+                     Monsun is the monsoon, from the Portuguese monção: the wind sailors waited for to carry \
+                     them across the ocean. This one carries your music around the house.",
+                    env!("CARGO_PKG_VERSION")
+                ),
+                "About Monsun",
+            ),
+            _ => match self.player_meant() {
+                Some(player) => self.player_command(command, &player),
+                None => self.report(if self.is_connected() { "No players" } else { "Not connected" }),
+            },
+        }
+    }
+
+    fn show_page(&self, page: usize) {
+        self.pages.set_selection(page);
+        match page {
+            0 if self.music.list.is_empty() => self.music.places.set_focus(),
+            0 => self.music.list.set_focus(),
+            1 => self.queue.list.set_focus(),
+            _ => self.players.list.set_focus(),
+        }
+    }
+
+    /// F6: places, list, controls and round again.
+    fn next_pane(&self) {
+        let page = self.pages.selection();
+        if self.bar.has_focus() {
+            if page == 0 { self.music.places.set_focus() } else { self.show_page(page as usize) }
+        } else if page == 0 && self.music.places.has_focus() {
+            self.music.list.set_focus();
+        } else {
+            self.bar.player.set_focus();
+        }
+    }
+}
+
+mod icon {
+    use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows_sys::Win32::UI::Controls::LoadIconWithScaleDown;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetSystemMetrics, HICON, ICON_BIG, ICON_SMALL, SM_CXICON, SM_CXSMICON, SM_CYICON, SM_CYSMICON, SendMessageW,
+        WM_SETICON,
+    };
+    use wxdragon::prelude::*;
+
+    /// The icon's resource ID, set in `build.rs`.
+    const ICON_ID: usize = 1;
+
+    /// Gives the window the program's icon: title bar, taskbar, Alt+Tab.
+    pub fn set_window_icon(frame: &Frame) {
+        let window = frame.get_handle();
+        // SAFETY: plain Win32 calls on our own window and module; the icons live as long as the program.
+        unsafe {
+            let module = GetModuleHandleW(std::ptr::null());
+            for (kind, width, height) in [(ICON_SMALL, SM_CXSMICON, SM_CYSMICON), (ICON_BIG, SM_CXICON, SM_CYICON)] {
+                let mut icon: HICON = std::ptr::null_mut();
+                let size = (GetSystemMetrics(width), GetSystemMetrics(height));
+                let loaded = LoadIconWithScaleDown(module, ICON_ID as *const u16, size.0, size.1, &mut icon);
+                if loaded == 0 && !icon.is_null() {
+                    SendMessageW(window, WM_SETICON, kind as usize, icon as isize);
+                }
+            }
+        }
+    }
+}

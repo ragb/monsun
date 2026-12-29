@@ -1,0 +1,298 @@
+//! What can be browsed: the places music is listed, and reading them.
+
+use serde_json::{Value, json};
+
+use crate::api::{ApiError, Client};
+use crate::model::{Item, MediaType};
+
+/// Rows asked for at a time.
+pub const PAGE: usize = 200;
+
+/// Somewhere that lists things.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Source {
+    /// The rows of recommendations.
+    Discover,
+    Row { provider: String, item_id: String },
+    /// What the library has of a kind.
+    Library { kind: MediaType, favorites: bool },
+    Favorites,
+    RecentlyPlayed,
+    InProgress,
+    /// A provider's own folders; `None` is the list of providers.
+    Browse(Option<String>),
+    Search { text: String, kind: Option<MediaType> },
+    /// The contents of an artist, album, playlist, podcast or genre.
+    Inside(Box<Item>),
+    ArtistTracks(Box<Item>),
+    TopTracks(Box<Item>),
+    SimilarArtists(Box<Item>),
+    SimilarTracks(Box<Item>),
+    /// Items that came along with something else.
+    Given(Vec<Item>),
+}
+
+impl Source {
+    /// Whether it lists things of different kinds, so each row says what it is.
+    pub fn mixed(&self) -> bool {
+        match self {
+            Self::Search { kind, .. } => kind.is_none(),
+            Self::Row { .. } | Self::RecentlyPlayed | Self::InProgress | Self::Browse(_) | Self::Given(_) => true,
+            _ => false,
+        }
+    }
+
+    /// The playlist it shows, if the user can take tracks out of it.
+    pub fn editable_playlist(&self) -> Option<&Item> {
+        match self {
+            Self::Inside(item) if item.kind == MediaType::Playlist && item.editable && item.in_library() => Some(item),
+            _ => None,
+        }
+    }
+
+    /// The album or playlist it shows, which playing one of its tracks goes on through.
+    pub fn plays_on(&self) -> Option<&Item> {
+        match self {
+            Self::Inside(item) if matches!(item.kind, MediaType::Album | MediaType::Playlist) => Some(item),
+            _ => None,
+        }
+    }
+}
+
+/// A row: something to play or open, or a way to another list.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Entry {
+    Item(Item),
+    Link { title: String, source: Source },
+}
+
+impl Entry {
+    pub fn label(&self, mixed: bool) -> String {
+        match self {
+            Self::Item(item) => item.label(mixed),
+            Self::Link { title, .. } => title.clone(),
+        }
+    }
+
+    pub fn item(&self) -> Option<&Item> {
+        match self {
+            Self::Item(item) => Some(item),
+            Self::Link { .. } => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Listing {
+    pub entries: Vec<Entry>,
+    /// Where the next page starts, if there may be one.
+    pub next: Option<usize>,
+}
+
+impl Listing {
+    fn whole(entries: Vec<Entry>) -> Self {
+        Self { entries, next: None }
+    }
+
+    /// A page the server cut at [`PAGE`] rows, which may have more after it.
+    fn page(value: &Value, offset: usize) -> Self {
+        let received = value.as_array().map_or(0, Vec::len);
+        // Browsing starts with a way back up, which the app has already.
+        let items = Item::parse_list(value).into_iter().filter(|i| i.name != "..");
+        Self { entries: items.map(Entry::Item).collect(), next: (received >= PAGE).then_some(offset + received) }
+    }
+}
+
+const FAVORITE_KINDS: [(MediaType, &str); 7] = [
+    (MediaType::Track, "Tracks"),
+    (MediaType::Artist, "Artists"),
+    (MediaType::Album, "Albums"),
+    (MediaType::Playlist, "Playlists"),
+    (MediaType::Radio, "Radio stations"),
+    (MediaType::Podcast, "Podcasts"),
+    (MediaType::Audiobook, "Audiobooks"),
+];
+
+/// The server's name for a kind's commands: "music/<this>/library_items".
+const fn collection(kind: MediaType) -> Option<&'static str> {
+    Some(match kind {
+        MediaType::Artist => "artists",
+        MediaType::Album => "albums",
+        MediaType::Track => "tracks",
+        MediaType::Playlist => "playlists",
+        MediaType::Radio => "radios",
+        MediaType::Podcast => "podcasts",
+        MediaType::Audiobook => "audiobooks",
+        MediaType::Genre => "genres",
+        _ => return None,
+    })
+}
+
+fn link(title: &str, source: Source) -> Entry {
+    Entry::Link { title: title.to_owned(), source }
+}
+
+fn items(value: &Value) -> Vec<Entry> {
+    Item::parse_list(value).into_iter().map(Entry::Item).collect()
+}
+
+/// Reads a page of `source`, starting at row `offset`.
+pub async fn list(client: &Client, source: &Source, offset: usize) -> Result<Listing, ApiError> {
+    // The arguments that name an item, with any others.
+    let of = |item: &Item, more: Value| {
+        let mut args = json!({ "item_id": item.item_id, "provider_instance_id_or_domain": item.provider });
+        if let (Some(args), Value::Object(more)) = (args.as_object_mut(), more) {
+            args.extend(more);
+        }
+        args
+    };
+    let page = json!({ "limit": PAGE, "offset": offset });
+    Ok(match source {
+        Source::Discover => {
+            let rows = client.call("music/recommendations", json!({})).await?;
+            Listing::whole(parse_rows(&rows, true))
+        }
+        Source::Row { provider, item_id } => {
+            let args = json!({ "provider": provider, "item_id": item_id });
+            Listing::whole(items(&client.call("music/recommendations/items", args).await?))
+        }
+        Source::Library { kind, favorites } => {
+            let Some(name) = collection(*kind) else { return Ok(Listing::default()) };
+            let mut args = page;
+            if *favorites {
+                args["favorite"] = true.into();
+            }
+            Listing::page(&client.call(&format!("music/{name}/library_items"), args).await?, offset)
+        }
+        Source::Favorites => Listing::whole(
+            FAVORITE_KINDS
+                .iter()
+                .map(|(kind, title)| {
+                    link(&format!("Favorite {}", title.to_lowercase()), Source::Library { kind: *kind, favorites: true })
+                })
+                .collect(),
+        ),
+        Source::RecentlyPlayed => {
+            Listing::whole(items(&client.call("music/recently_played_items", json!({ "limit": 100 })).await?))
+        }
+        Source::InProgress => {
+            Listing::whole(items(&client.call("music/in_progress_items", json!({ "limit": 100 })).await?))
+        }
+        Source::Browse(path) => {
+            let mut args = page;
+            args["path"] = path.clone().into();
+            Listing::page(&client.call("music/browse", args).await?, offset)
+        }
+        Source::Search { text, kind } => {
+            let mut args = json!({ "search_query": text, "limit": if kind.is_some() { 100 } else { 25 } });
+            if let Some(kind) = kind {
+                args["media_types"] = json!([kind.id()]);
+            }
+            Listing::whole(parse_search(&client.call("music/search", args).await?))
+        }
+        Source::Inside(item) => match item.kind {
+            MediaType::Artist => {
+                let albums = client.call("music/artists/artist_albums", of(item, page)).await?;
+                let mut listing = Listing::page(&albums, offset);
+                if offset == 0 {
+                    let links = [
+                        link("Top tracks", Source::TopTracks(item.clone())),
+                        link("All tracks", Source::ArtistTracks(item.clone())),
+                        link("Similar artists", Source::SimilarArtists(item.clone())),
+                    ];
+                    listing.entries.splice(0..0, links);
+                }
+                listing
+            }
+            MediaType::Album => Listing::page(&client.call("music/albums/album_tracks", of(item, page)).await?, offset),
+            MediaType::Playlist => {
+                Listing::page(&client.call("music/playlists/playlist_tracks", of(item, page)).await?, offset)
+            }
+            MediaType::Podcast => {
+                Listing::page(&client.call("music/podcasts/podcast_episodes", of(item, page)).await?, offset)
+            }
+            MediaType::Genre => {
+                Listing::whole(parse_rows(&client.call("music/genres/overview", of(item, json!({}))).await?, false))
+            }
+            _ => Listing::default(),
+        },
+        Source::ArtistTracks(item) => {
+            Listing::page(&client.call("music/artists/artist_tracks", of(item, page)).await?, offset)
+        }
+        Source::TopTracks(item) => {
+            Listing::whole(items(&client.call("music/artists/top_tracks", of(item, json!({}))).await?))
+        }
+        Source::SimilarArtists(item) => {
+            Listing::whole(items(&client.call("music/artists/similar_artists", of(item, json!({}))).await?))
+        }
+        Source::SimilarTracks(item) => {
+            Listing::whole(items(&client.call("music/tracks/similar_tracks", of(item, json!({}))).await?))
+        }
+        Source::Given(given) => Listing::whole(given.iter().cloned().map(Entry::Item).collect()),
+    })
+}
+
+/// Rows of recommendations. Servers may send a row's items with it or, when
+/// `readable`, leave them to be asked for.
+fn parse_rows(value: &Value, readable: bool) -> Vec<Entry> {
+    let rows = value.as_array().into_iter().flatten();
+    rows.filter_map(|row| {
+        let folder = Item::parse(row)?;
+        let given = row.get("items").map(Item::parse_list).unwrap_or_default();
+        let source = if !given.is_empty() {
+            Source::Given(given)
+        } else if readable {
+            Source::Row { provider: folder.provider.clone(), item_id: folder.item_id.clone() }
+        } else {
+            return None;
+        };
+        let title = match row.get("subtitle").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+            Some(subtitle) => format!("{}, {subtitle}", folder.name),
+            None => folder.name,
+        };
+        Some(Entry::Link { title, source })
+    })
+    .collect()
+}
+
+/// Search results in one list, the likeliest kinds first.
+fn parse_search(value: &Value) -> Vec<Entry> {
+    ["artists", "albums", "tracks", "playlists", "radio", "podcasts", "audiobooks", "genres"]
+        .iter()
+        .filter_map(|group| value.get(group))
+        .flat_map(items)
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_full_page_may_have_more_after_it() {
+        let full: Vec<Value> = (0..PAGE).map(|i| json!({ "name": format!("n{i}") })).collect();
+        assert_eq!(Listing::page(&json!(full), 400).next, Some(400 + PAGE));
+        let short = Listing::page(&json!([{"name": ".."}, {"name": "a"}]), 0);
+        assert_eq!((short.entries.len(), short.next), (1, None));
+    }
+
+    #[test]
+    fn rows_open_their_items_wherever_those_are() {
+        let rows = json!([
+            {"name": "Mixes", "item_id": "mix", "provider": "spotify", "items": []},
+            {"name": "Recent", "item_id": "r", "provider": "library", "subtitle": "Yours",
+             "items": [{"name": "Song", "media_type": "track"}]},
+        ]);
+        let entries = parse_rows(&rows, true);
+        assert!(matches!(&entries[0], Entry::Link { source: Source::Row { item_id, .. }, .. } if item_id == "mix"));
+        assert!(matches!(&entries[1], Entry::Link { title, source: Source::Given(i) } if title == "Recent, Yours" && i.len() == 1));
+        assert_eq!(parse_rows(&rows, false).len(), 1);
+    }
+
+    #[test]
+    fn search_groups_become_one_list() {
+        let found = json!({"tracks": [{"name": "T", "media_type": "track"}], "artists": [{"name": "A", "media_type": "artist"}], "radio": null});
+        let labels: Vec<_> = parse_search(&found).iter().map(|e| e.label(true)).collect();
+        assert_eq!(labels, ["A, artist", "T, track"]);
+    }
+}

@@ -1,0 +1,10 @@
+[env]
+CMAKE_TOOLCHAIN_FILE = { value = "cmake/c23.cmake", relative = true }
+# By default these are in Cargo's target folder, where projects that share one would mix up
+# their builds: wxWidgets isn't built with the same runtime in all of them.
+WXDRAGON_SYS_BUILD_DIR = { value = "target/wxdragon", relative = true }
+WXWIDGETS_BUILD_DIR = { value = "target/wxwidgets", relative = true }
+
+# The program carries the Visual C++ runtime, so it runs on a PC without it.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

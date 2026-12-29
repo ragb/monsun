@@ -1,48 +1,47 @@
-[package]
-name = "monsun"
+[workspace]
+members = [".", "core"]
+# `cargo build`, `test` and `clippy` here cover both.
+default-members = [".", "core"]
+
+[workspace.dependencies]
+# Music Assistant 2.11 speaks the encrypted protocol, which is newer than 0.4.0 on crates.io.
+sendspin = { git = "https://github.com/Sendspin/sendspin-rs", rev = "18dc94f908b044e17bebaf0d96bbbbf1a5b43a9b", features = ["native-tls"] }
+
+[workspace.package]
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.91"
-description = "Accessible native Music Assistant client and Sendspin player for Windows and macOS"
 license = "MIT"
 publish = false
+
+[package]
+name = "monsun"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Accessible native Music Assistant client and Sendspin player for Windows and macOS"
+license.workspace = true
+publish.workspace = true
 default-run = "monsun"
 
 [dependencies]
+monsun-core = { path = "core" }
 anyhow = "1"
 auto-launch = "0.6.0"
-base64 = "0.22"
-cpal = "0.18"
-directories = "6.0.0"
 exact-slider = "0.1.1"
-futures-util = "0.3"
-gethostname = "1"
 key-chord = "0.2.2"
-keyring = "4.2.0"
 live-region = "0.3.3"
 log = "0.4"
-mdns-sd = "0.20"
-parking_lot = "0.12"
 quiet-list = "0.1.2"
 prismer = { version = "0.1.7", features = ["static"] }
-rand = "0.9"
-# Music Assistant 2.11 speaks the encrypted protocol, which is newer than 0.4.0 on crates.io.
-sendspin = { git = "https://github.com/Sendspin/sendspin-rs", rev = "18dc94f908b044e17bebaf0d96bbbbf1a5b43a9b", features = ["native-tls"] }
-serde = { version = "1", features = ["derive"] }
+sendspin.workspace = true
 serde_json = "1"
-sha2 = "0.10"
-x25519-dalek = { version = "2", features = ["static_secrets"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "io-util"] }
-tokio-tungstenite = { version = "0.29", features = ["native-tls"] }
 tracing = "0.1"
-tracing-appender = "0.2"
-tracing-log = "0.2"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 url = "2"
 wx-utils = { version = "0.5.3", features = ["global-hotkeys", "shortcuts", "tasks", "tray"] }
 wxdragon = { version = "0.9.25", default-features = false }
 clap = { version = "4.6.10", features = ["derive"] }
-patois = "0.3.3"
 
 [target."cfg(windows)".dependencies]
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Console", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_UI_Controls", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
@@ -52,13 +51,8 @@ objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSButton", "NSControl", "NSImage", "NSMenu", "NSMenuItem", "NSPanel", "NSResponder", "NSStatusBar", "NSStatusBarButton", "NSStatusItem", "NSView", "NSWindow", "objc2-core-foundation"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSObject", "NSString"] }
 
-[dev-dependencies]
-polib = "0.3.0"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-
 [build-dependencies]
 embed-manifest = "1.5.1"
-polib = "0.3.0"
 winresource = "0.1.34"
 
 [profile.release]

@@ -42,9 +42,10 @@ done
 
 if [ -z "$version" ] || [ ${#exes[@]} -eq 0 ]; then
     metadata="$(cargo metadata --no-deps --format-version 1 --manifest-path "$repo/Cargo.toml")"
-    field() { python3 -c "import json,sys; print(json.load(sys.stdin)$1)" <<<"$metadata"; }
-    [ -n "$version" ] || version="$(field "['packages'][0]['version']")"
-    [ ${#exes[@]} -gt 0 ] || exes=("$(field "['target_directory']")/release/monsun")
+    # The repository is a workspace: the app is the package named monsun.
+    field() { python3 -c "import json,sys; d=json.load(sys.stdin); app=next(p for p in d['packages'] if p['name']=='monsun'); print($1)" <<<"$metadata"; }
+    [ -n "$version" ] || version="$(field "app['version']")"
+    [ ${#exes[@]} -gt 0 ] || exes=("$(field "d['target_directory']")/release/monsun")
 fi
 for exe in "${exes[@]}"; do
     [ -f "$exe" ] || { echo "No program at $exe; run cargo build --release first." >&2; exit 1; }

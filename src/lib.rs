@@ -1,46 +1,21 @@
 //! Monsun: an accessible Music Assistant client and Sendspin player.
 //!
-//! The library holds everything; `main.rs` only starts it. The parts without a
-//! window (`api`, `auth`, `library`, `player`, ...) don't depend on the UI, so
-//! they can be tested against a server on their own.
+//! The desktop app, for Windows and macOS: its windows, menus, tray, hotkeys and starting at
+//! login. `main.rs` only starts it. Everything without a window (`api`, `auth`, `library`,
+//! `player`, the translations, ...) is in monsun-core, which other apps can share; it's
+//! re-exported here under the same names.
 
-// First, for the macros the others use.
+// Its macros (`tr!` and the others), everywhere in this crate.
 #[macro_use]
-pub mod i18n;
+extern crate monsun_core;
 
-pub mod api;
-pub mod auth;
+pub use monsun_core::{
+    APP_NAME, api, auth, config, discovery, i18n, library, logging, model, order, player, rows, rt,
+    secrets, session,
+};
+
 pub mod autostart;
 pub mod cli;
-pub mod config;
-pub mod discovery;
 pub mod instance;
-pub mod library;
-pub mod logging;
-pub mod model;
-pub mod order;
 mod platform;
-pub mod player;
-pub mod rows;
-pub mod secrets;
-pub mod session;
 pub mod ui;
-
-use std::sync::OnceLock;
-
-use tokio::runtime::Runtime;
-
-pub const APP_NAME: &str = "Monsun";
-
-/// The background runtime: network and audio decoding run here, never on the UI thread.
-pub fn rt() -> &'static Runtime {
-    static RUNTIME: OnceLock<Runtime> = OnceLock::new();
-    RUNTIME.get_or_init(|| {
-        tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(4)
-            .thread_name("monsun-worker")
-            .enable_all()
-            .build()
-            .expect("starting the background runtime")
-    })
-}

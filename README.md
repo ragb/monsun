@@ -88,7 +88,7 @@ The installer's texts are in `installer/monsun.nsi`, and the macOS permission te
 | `src/model.rs`, `src/library.rs`, `src/order.rs`, `src/rows.rs` | What the server sends, the lists, their orders, and what rows say |
 | `src/i18n.rs`, `po` | The language, and the translations |
 | `src/ui` | The window, menus and dialogs. `commands.rs` has every command and its key |
-| `src/macos.rs`, `src/macos` | What macOS does its own way |
+| `src/platform` | What Windows and macOS each do their own way, behind the same names. The only place for system code |
 | `installer` | Packaging for both systems |
 
 Run `cargo fmt` and `cargo clippy --all-targets` before committing.

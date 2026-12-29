@@ -1,19 +1,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use clap::Parser;
 use monsun::cli::Args;
 use monsun::config::Config;
 use monsun::{instance, logging, secrets, ui};
 
 fn main() {
-    // A Windows program has no console of its own: --help goes to the one it was typed in, if any.
-    #[cfg(windows)]
-    // SAFETY: a plain call; without a console it only fails.
-    unsafe {
-        use windows_sys::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
-        AttachConsole(ATTACH_PARENT_PROCESS);
-    }
-    let args = Args::parse();
+    let args = Args::read();
     if args.exit {
         // For the installer: nothing to see, and the exit code tells.
         std::process::exit(i32::from(!instance::request_exit()));

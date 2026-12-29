@@ -6,7 +6,7 @@ use clap::Parser;
 #[derive(Debug, Parser)]
 #[command(name = "monsun", version)]
 pub struct Args {
-    /// Start hidden in the notification area, as when Windows starts it
+    /// Start hidden in the notification area (the menu bar on macOS), as at sign-in
     #[arg(long)]
     pub tray: bool,
     /// Close the running Monsun, and wait until it has

@@ -4,8 +4,6 @@ use std::cell::RefCell;
 
 use live_region::{Priority, announce_with_priority, set_live_region};
 use prismer::{Backend, Features, Prism};
-use windows_sys::Win32::System::Threading::GetCurrentProcessId;
-use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
 use wxdragon::prelude::*;
 
 pub struct Speech {
@@ -16,13 +14,21 @@ pub struct Speech {
     reader: RefCell<Option<Backend<'static>>>,
 }
 
+#[cfg(windows)]
 fn in_front() -> bool {
+    use windows_sys::Win32::System::Threading::GetCurrentProcessId;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
     let mut process = 0;
     // SAFETY: plain queries; a null window is not in any process.
     unsafe {
         let window = GetForegroundWindow();
         !window.is_null() && GetWindowThreadProcessId(window, &mut process) != 0 && process == GetCurrentProcessId()
     }
+}
+
+#[cfg(target_os = "macos")]
+fn in_front() -> bool {
+    crate::macos::is_active()
 }
 
 impl Speech {
@@ -59,7 +65,7 @@ impl Speech {
             return;
         }
         // None yet, or it was closed: the app often starts before the screen reader. Only
-        // screen readers count, never a voice of Windows' own talking over the music.
+        // screen readers count, never a voice of the system's own talking over the music.
         *reader = prism.create_best().ok().filter(|r| r.supports(Features::IS_SCREEN_READER));
         spoken(&reader);
     }

@@ -1,4 +1,4 @@
-//! The access token, kept in Windows' Credential Manager.
+//! The access token, kept in Windows' Credential Manager or the macOS keychain.
 
 use anyhow::{Context, Result};
 use keyring::{Entry, Error};

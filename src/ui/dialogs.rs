@@ -2,12 +2,6 @@
 
 use std::fmt::Display;
 
-use windows_sys::Win32::Foundation::{HWND, LPARAM};
-use windows_sys::Win32::System::Threading::GetCurrentThreadId;
-use windows_sys::Win32::UI::WindowsAndMessaging::{
-    EnumThreadWindows, GW_OWNER, GWL_STYLE, GetWindow, GetWindowLongW, IsWindowVisible, PostMessageW,
-    WM_CLOSE, WS_CAPTION,
-};
 use wx_utils::shortcuts::{ShortcutModel, prompt_for_shortcuts};
 use wxdragon::prelude::*;
 
@@ -26,7 +20,7 @@ pub fn confirm(frame: &Frame, question: impl Display, title: &str) -> bool {
     shown(frame, || wx_utils::confirm(frame, question, title))
 }
 
-/// Shows a message until the user closes it. Not Windows' own message box: while one is open,
+/// Shows a message until the user closes it. Not the system's own message box: while one is open,
 /// nothing that comes from other threads is handled, so the whole app would stand still.
 pub fn message(parent: &dyn WxWidget, text: impl Display, title: &str) {
     let dialog = Dialog::builder(parent, title).build();
@@ -57,34 +51,58 @@ pub fn shortcuts<M: ShortcutModel + 'static>(parent: &dyn WxWidget, current: &M)
     shown(parent, || prompt_for_shortcuts(parent, current))
 }
 
-/// The dialogs on screen, or hidden with the window: windows with a title bar that belong to another.
-fn open() -> Vec<HWND> {
-    unsafe extern "system" fn collect(window: HWND, found: LPARAM) -> i32 {
-        // SAFETY: `found` is the vector below, which outlives the enumeration.
-        unsafe {
-            let titled = GetWindowLongW(window, GWL_STYLE) as u32 & WS_CAPTION == WS_CAPTION;
-            if titled && IsWindowVisible(window) != 0 && !GetWindow(window, GW_OWNER).is_null() {
-                (*(found as *mut Vec<HWND>)).push(window);
+#[cfg(windows)]
+mod open {
+    use windows_sys::Win32::Foundation::{HWND, LPARAM};
+    use windows_sys::Win32::System::Threading::GetCurrentThreadId;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        EnumThreadWindows, GW_OWNER, GWL_STYLE, GetWindow, GetWindowLongW, IsWindowVisible, PostMessageW,
+        WM_CLOSE, WS_CAPTION,
+    };
+
+    /// The dialogs on screen, or hidden with the window: windows with a title bar that belong to another.
+    fn open() -> Vec<HWND> {
+        unsafe extern "system" fn collect(window: HWND, found: LPARAM) -> i32 {
+            // SAFETY: `found` is the vector below, which outlives the enumeration.
+            unsafe {
+                let titled = GetWindowLongW(window, GWL_STYLE) as u32 & WS_CAPTION == WS_CAPTION;
+                if titled && IsWindowVisible(window) != 0 && !GetWindow(window, GW_OWNER).is_null() {
+                    (*(found as *mut Vec<HWND>)).push(window);
+                }
             }
+            1
         }
-        1
+        let mut found: Vec<HWND> = Vec::new();
+        // SAFETY: the callback only runs during the call.
+        unsafe { EnumThreadWindows(GetCurrentThreadId(), Some(collect), &raw mut found as LPARAM) };
+        found
     }
-    let mut found: Vec<HWND> = Vec::new();
-    // SAFETY: the callback only runs during the call.
-    unsafe { EnumThreadWindows(GetCurrentThreadId(), Some(collect), &raw mut found as LPARAM) };
-    found
+
+    pub fn any_open() -> bool {
+        !open().is_empty()
+    }
+
+    /// Asks the open dialogs to close, as Escape would. Returns whether there were any.
+    pub fn close_all() -> bool {
+        let open = open();
+        for window in &open {
+            // SAFETY: a message to a window of this thread, without pointers.
+            unsafe { PostMessageW(*window, WM_CLOSE, 0, 0) };
+        }
+        !open.is_empty()
+    }
 }
 
-pub fn any_open() -> bool {
-    !open().is_empty()
+#[cfg(target_os = "macos")]
+mod open {
+    pub fn any_open() -> bool {
+        crate::macos::dialogs_open()
+    }
+
+    /// Asks the open dialogs to close, as Escape would. Returns whether there were any.
+    pub fn close_all() -> bool {
+        crate::macos::close_dialogs()
+    }
 }
 
-/// Asks the open dialogs to close, as Escape would. Returns whether there were any.
-pub fn close_all() -> bool {
-    let open = open();
-    for window in &open {
-        // SAFETY: a message to a window of this thread, without pointers.
-        unsafe { PostMessageW(*window, WM_CLOSE, 0, 0) };
-    }
-    !open.is_empty()
-}
+pub use open::{any_open, close_all};

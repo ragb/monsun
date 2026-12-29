@@ -13,6 +13,8 @@ pub mod discovery;
 pub mod instance;
 pub mod library;
 pub mod logging;
+#[cfg(target_os = "macos")]
+mod macos;
 pub mod model;
 pub mod order;
 pub mod player;

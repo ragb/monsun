@@ -1,5 +1,6 @@
-//! Starting when the user signs in to Windows, hidden in the notification area.
-//! The installer writes the same registry value (installer/monsun.nsi).
+//! Starting when the user signs in, hidden in the notification area (the menu bar on macOS).
+//! On Windows the installer writes the same registry value (installer/monsun.nsi); on macOS
+//! this is a launch agent in ~/Library/LaunchAgents.
 
 use anyhow::{Context, Result};
 use auto_launch::{AutoLaunch, AutoLaunchBuilder};

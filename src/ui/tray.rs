@@ -35,6 +35,8 @@ impl Tray {
         icon.set_popup_menu(&mut menu);
         let chosen = command.clone();
         icon.on_menu(move |event| chosen(event.get_id()));
+        // On macOS a click opens the menu.
+        #[cfg(windows)]
         icon.on_left_up(move |_| command(id::SHOW));
         let tray = Self { icon, image, _menu: RefCell::new(menu), shown: Cell::new(false) };
         tray.show();

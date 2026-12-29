@@ -70,6 +70,7 @@ pub struct Bar {
     volume_moved: Cell<Option<Instant>>,
 }
 
+#[cfg(windows)]
 fn has_focus(widget: &impl WxWidget) -> bool {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetFocus;
     use windows_sys::Win32::UI::WindowsAndMessaging::IsChild;
@@ -79,6 +80,11 @@ fn has_focus(widget: &impl WxWidget) -> bool {
         let focus = GetFocus();
         !focus.is_null() && (focus == window || IsChild(window, focus) != 0)
     }
+}
+
+#[cfg(target_os = "macos")]
+fn has_focus(widget: &impl WxWidget) -> bool {
+    crate::macos::has_focus_within(widget.get_handle())
 }
 
 impl Bar {

@@ -1,6 +1,6 @@
 # Monsun
 
-A native Windows app for [Music Assistant](https://www.music-assistant.io/), made to work well with
+A native Windows and macOS app for [Music Assistant](https://www.music-assistant.io/), made to work well with
 screen readers. It does three things:
 
 - Makes this computer a Music Assistant player, through [Sendspin](https://github.com/Sendspin/spec).
@@ -10,20 +10,33 @@ screen readers. It does three things:
   whatever the server's music providers offer.
 
 It is written in Rust with [wxDragon](https://github.com/AllenDang/wxDragon), so its controls are
-Windows' own. It is made and tested against Music Assistant 2.11.3.
+the system's own. It is made and tested against Music Assistant 2.11.3.
 
 Monsun is the monsoon, from the Portuguese *monção*: the wind sailors waited for to carry them across
 the ocean. This one carries your music around the house.
 
 ## Installing
 
+### Windows
+
 Run `monsun-<version>-setup.exe`. It installs for your user only, needs no administrator rights,
 and asks whether to start Monsun when you sign in to Windows. Installing a newer version closes a
 running Monsun first and keeps your settings.
 
+### macOS
+
+Open `monsun-<version>-macos-<arch>.dmg` and drag Monsun to Applications. It runs on macOS 11 or later.
+A build that isn't signed with a Developer ID needs, the first time, right-click > Open, or Open
+Anyway in System Settings > Privacy & Security. macOS asks once to let it use the local network,
+which it needs to find and reach the server. To uninstall, quit it and move it to the Bin; turn off
+starting at log in first, in the preferences.
+
+### First start
+
 At the first start, Monsun looks for servers on your network; you can also type an address. Sign in
 with Home Assistant (in your browser), with a Music Assistant user name and password, or with an
-access token made in Music Assistant. The sign-in is kept in Windows' Credential Manager. Monsun uses
+access token made in Music Assistant. The sign-in is kept in Windows' Credential Manager, or the
+macOS keychain. Monsun uses
 one account at a time: to change it, File > Sign out, and sign in again.
 
 ## Using it
@@ -55,7 +68,9 @@ played episodes leaves out the ones you heard, and Playback > Speed plays them f
 The button, or `Ctrl+4`, opens the player's controls: position, volume, mute, shuffle and repeat.
 `Escape` closes them. The status bar shows the connection and what this computer's player is doing.
 
-Every command is in the menus with its key, and items have a context menu. The most used:
+Every command is in the menus with its key, and items have a context menu. On macOS, `Ctrl` in the
+keys here is `Command`, `Alt` is `Option`, and the menu bar takes the place of the notification area.
+The most used:
 
 | Key | Does |
 | --- | --- |
@@ -120,8 +135,9 @@ the app.
 
 ## Files
 
-- Settings: `%APPDATA%\Monsun\config`
-- Logs: `%LOCALAPPDATA%\Monsun\data` (Help > Open the log folder)
+- Settings: `%APPDATA%\Monsun\config`; on macOS `~/Library/Application Support/Monsun`
+- Logs: `%LOCALAPPDATA%\Monsun\data`; on macOS `~/Library/Application Support/Monsun/logs`
+  (Help > Open the log folder)
 
 For a second copy with its own settings, set `MONSUN_CONFIG_DIR` to a folder.
 `MONSUN_SILENT=1` runs the player without opening a sound device.
@@ -131,14 +147,22 @@ For a second copy with its own settings, set `MONSUN_CONFIG_DIR` to a folder.
 
 ## Building
 
-Needs Rust, Visual Studio 2022 with the C++ tools and CMake, and [NSIS](https://nsis.sourceforge.io/)
-for the installer.
+On Windows, needs Rust, Visual Studio 2022 with the C++ tools and CMake, and
+[NSIS](https://nsis.sourceforge.io/) for the installer.
 
 ```
 cargo build --release
 powershell -ExecutionPolicy Bypass -File installer\package.ps1
 ```
 
-The installer goes to `dist\`. `cargo test` runs the unit tests; `tests/server.rs` also runs
+On macOS, needs Rust, Xcode (or its command line tools) and CMake.
+
+```
+cargo build --release
+installer/package-macos.sh
+```
+
+`installer/package-macos.sh --help` tells how to make one app for both Intel and Apple silicon, and
+how to sign it with a Developer ID. The installer or disk image goes to `dist`. `cargo test` runs the unit tests; `tests/server.rs` also runs
 against a real server when `MONSUN_TEST_SERVER`, `MONSUN_TEST_USER` and `MONSUN_TEST_PASSWORD`
 are set. Use a throwaway one: the test plays its music.

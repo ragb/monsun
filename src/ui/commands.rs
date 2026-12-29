@@ -96,7 +96,11 @@ pub fn menu_bar() -> MenuBar {
     let file = Menu::builder()
         .append_item(SETTINGS, "&Preferences…\tCtrl+,", "The player on this computer, hotkeys and more")
         .append_separator()
-        .append_item(HIDE, "Hide to the &notification area\tCtrl+W", "Close the window and keep playing")
+        .append_item(
+            HIDE,
+            if cfg!(windows) { "Hide to the &notification area\tCtrl+W" } else { "Hide to the &menu bar\tCtrl+W" },
+            "Close the window and keep playing",
+        )
         .append_item(EXIT, "E&xit\tCtrl+Q", "Stop the player on this computer and quit")
         .build();
     let item = Menu::builder()

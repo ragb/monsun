@@ -4,6 +4,9 @@ CMAKE_TOOLCHAIN_FILE = { value = "cmake/c23.cmake", relative = true }
 # their builds: wxWidgets isn't built with the same runtime in all of them.
 WXDRAGON_SYS_BUILD_DIR = { value = "target/wxdragon", relative = true }
 WXWIDGETS_BUILD_DIR = { value = "target/wxwidgets", relative = true }
+# Without it, wxWidgets is built for the macOS it's built on, and the app runs on no older one.
+# Ignored elsewhere.
+MACOSX_DEPLOYMENT_TARGET = "11.0"
 
 # The program carries the Visual C++ runtime, so it runs on a PC without it.
 [target.x86_64-pc-windows-msvc]

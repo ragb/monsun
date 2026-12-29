@@ -82,7 +82,7 @@ pub fn run(instance: Instance, hidden: bool) -> Result<()> {
             }
             post_to_ui(move || {
                 with_app(|app| match ask {
-                    Ask::Show => app.visibility.come_forward(),
+                    Ask::Show => app.come_forward(),
                     Ask::Exit => app.exit(),
                 });
             });
@@ -357,6 +357,13 @@ impl App {
         if let Err(e) = self.config.borrow().save() {
             tracing::error!("cannot save the settings: {e:#}");
         }
+    }
+
+    /// Brings the app to the front. On macOS, raising a window doesn't make the app active.
+    fn come_forward(&self) {
+        #[cfg(target_os = "macos")]
+        wxdragon::app::activate_app();
+        self.visibility.come_forward();
     }
 
     /// Quits, whatever is open.
@@ -905,7 +912,7 @@ impl App {
                     self.visibility.hide();
                 }
             }
-            id::SHOW => self.visibility.come_forward(),
+            id::SHOW => self.come_forward(),
             id::EXIT => self.exit(),
 
             id::OPEN if self.pages.open() == QUEUE => self.play_queue_item(),
@@ -1000,6 +1007,7 @@ impl App {
     }
 }
 
+#[cfg(windows)]
 mod icon {
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::Controls::LoadIconWithScaleDown;
@@ -1028,4 +1036,12 @@ mod icon {
             }
         }
     }
+}
+
+/// On macOS the window takes the app bundle's icon.
+#[cfg(not(windows))]
+mod icon {
+    use wxdragon::prelude::*;
+
+    pub fn set_window_icon(_frame: &Frame) {}
 }

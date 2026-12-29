@@ -4,12 +4,15 @@ use clap::Parser;
 use monsun::cli::Args;
 use monsun::config::Config;
 use monsun::{instance, logging, secrets, ui};
-use windows_sys::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
 
 fn main() {
     // A Windows program has no console of its own: --help goes to the one it was typed in, if any.
+    #[cfg(windows)]
     // SAFETY: a plain call; without a console it only fails.
-    unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
+    unsafe {
+        use windows_sys::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
+        AttachConsole(ATTACH_PARENT_PROCESS);
+    }
     let args = Args::parse();
     if args.exit {
         // For the installer: nothing to see, and the exit code tells.

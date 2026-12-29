@@ -15,9 +15,15 @@ use crate::config::Config;
 use crate::player::output_devices;
 use crate::rows::{self, Details};
 
+#[cfg(windows)]
 const TRAY_LABEL: &str = "Keep &running in the notification area when the window is closed or minimized";
+#[cfg(not(windows))]
+const TRAY_LABEL: &str = "Keep &running in the menu bar when the window is closed or minimized";
 const HOTKEYS_LABEL: &str = "Use &global hotkeys, which control the music from any program";
+#[cfg(windows)]
 const START_LABEL: &str = "&Start Monsun when I sign in to Windows";
+#[cfg(not(windows))]
+const START_LABEL: &str = "&Start Monsun when I log in";
 const HERE_LABEL: &str = "Use this &computer as a player";
 const NAME_LABEL: &str = "Player &name:";
 
@@ -44,7 +50,7 @@ impl Device {
     fn new<P: WxWidget + Copy>(form: &Form<P>, config: &Config) -> Self {
         // The first row follows Windows; a chosen device that's unplugged keeps its row.
         let devices = output_devices();
-        let mut rows = vec!["Windows' default device".to_owned()];
+        let mut rows = vec![if cfg!(windows) { "Windows' default device" } else { "The system's default device" }.to_owned()];
         rows.extend(devices.iter().map(|d| d.name.clone()));
         let mut ids: Vec<Option<String>> = vec![None];
         ids.extend(devices.into_iter().map(|d| Some(d.id)));

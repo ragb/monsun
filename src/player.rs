@@ -337,7 +337,7 @@ async fn connect_and_play(
         // Only the server this connects to, signed in, can use it: nothing listens here.
         .unpaired_access(true)
         .name(settings.name.clone())
-        .product_name(Some("Monsun for Windows".into()))
+        .product_name(Some(if cfg!(windows) { "Monsun for Windows" } else { "Monsun for macOS" }.into()))
         .manufacturer(Some("Monsun".into()))
         .software_version(Some(env!("CARGO_PKG_VERSION").into()))
         .player_v1_support(PlayerV1Support {
@@ -354,6 +354,8 @@ async fn connect_and_play(
             supported_commands: Some(vec![PlayerStateCommand::SetStaticDelay]),
         })
         .build();
+    // A device holds nothing to let go of on macOS.
+    #[cfg_attr(target_os = "macos", allow(clippy::drop_non_drop))]
     drop(device);
 
     let connecting = async {

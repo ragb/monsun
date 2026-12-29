@@ -32,7 +32,9 @@ Precisa de um servidor Music Assistant. O Monsun é testado com a versão 2.11.3
 
 ### Windows
 
-1. Execute `monsun-<versão>-setup.exe`. Não precisa de direitos de administrador.
+1. Transfira `monsun-<versão>-setup.exe` da [versão mais recente](https://github.com/ragb/monsun/releases/latest) e
+   execute-o. Não precisa de direitos de administrador. Se o Windows disser que protegeu o seu PC, escolha
+   Mais informações e depois Executar mesmo assim.
 2. Escolha a pasta, se quer um atalho no ambiente de trabalho e se o Monsun arranca quando entra no
    Windows.
 3. Na última página, deixe marcado "Iniciar o Monsun agora".
@@ -45,10 +47,10 @@ as definições e o início de sessão guardado.
 
 ### macOS
 
-1. Abra `monsun-<versão>-macos-<arquitetura>.dmg` e arraste o Monsun para Aplicações. Precisa do macOS 11
-   ou mais recente.
-2. Se o macOS recusar abri-lo da primeira vez, escolha Abrir na mesma em Definições do Sistema >
-   Privacidade e segurança.
+1. Transfira `monsun-<versão>-macos-universal.dmg` da [versão mais recente](https://github.com/ragb/monsun/releases/latest),
+   abra-o e arraste o Monsun para Aplicações. Precisa do macOS 11 ou mais recente.
+2. Da primeira vez, o macOS recusa abri-lo. Feche a mensagem e escolha Abrir na mesma em Definições do
+   Sistema > Privacidade e segurança.
 3. Quando o macOS perguntar, deixe o Monsun usar a rede local. Precisa dela para chegar ao seu servidor.
 
 Para desinstalar, desligue primeiro o arranque com o sistema, nas preferências. Depois saia do Monsun e

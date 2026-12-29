@@ -57,40 +57,9 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
 
-  # Only on main: release builds are slow, and minutes on these runners are dear.
+  # Only on main: release builds are slow.
   package:
-    name: Package (${{ matrix.name }})
+    name: Package
     if: github.event_name == 'push'
     needs: check
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: Windows, os: windows-latest }
-          - { name: macOS, os: macos-latest }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          cache-directories: |
-            target/wxdragon
-            target/wxwidgets
-      - run: cargo build --locked --release
-      - name: Build the installer
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          if (-not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
-          ./installer/package.ps1
-      - name: Build the disk image
-        if: runner.os == 'macOS'
-        run: installer/package-macos.sh
-      - uses: actions/upload-artifact@v7
-        with:
-          name: monsun-${{ matrix.name }}
-          path: dist/
-          if-no-files-found: error
-          retention-days: 14
+    uses: ./.github/workflows/package.yml

@@ -59,6 +59,7 @@ pub struct Bar {
     play: Button,
     next: Button,
     stop: Button,
+    favorite: Button,
     position: ExactSlider,
     volume: ExactSlider,
     mute: CheckBox,
@@ -119,6 +120,7 @@ impl Bar {
         let play = button("&Play");
         let next = button("Ne&xt");
         let stop = button("&Stop");
+        let favorite = button("Add to &favorites");
         let slider = |name: &str, max: f64, step: f64, page: f64, unit: &str| {
             ExactSlider::builder(dialog)
                 .with_name(name)
@@ -163,6 +165,7 @@ impl Bar {
             play,
             next,
             stop,
+            favorite,
             position,
             volume,
             mute,
@@ -189,6 +192,7 @@ impl Bar {
         bar.play.on_click(run(id::PLAY_PAUSE));
         bar.next.on_click(run(id::NEXT));
         bar.stop.on_click(run(id::STOP));
+        bar.favorite.on_click(run(id::FAVORITE_PLAYING));
 
         let weak = Rc::downgrade(app);
         let this = Rc::downgrade(bar);
@@ -267,6 +271,7 @@ fn command_of(key: &wxdragon::event::KeyboardEvent) -> Option<Id> {
             'H' => id::SHUFFLE,
             _ => return None,
         },
+        (_, true, true, false) if letter? == 'D' => id::FAVORITE_PLAYING,
         _ => return None,
     })
 }

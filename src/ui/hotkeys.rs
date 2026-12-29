@@ -14,6 +14,7 @@ pub enum Act {
     VolumeDown,
     Mute,
     WhatsPlaying,
+    FavoritePlaying,
     NextPlayer,
     ShowWindow,
 }
@@ -27,7 +28,7 @@ pub enum Target {
 
 pub type Hotkey = (Target, Act);
 
-const COMMON: [(Act, &str, &str); 8] = [
+const COMMON: [(Act, &str, &str); 9] = [
     (Act::PlayPause, "play_pause", "Play or pause"),
     (Act::Stop, "stop", "Stop"),
     (Act::Previous, "previous", "Previous track"),
@@ -36,6 +37,7 @@ const COMMON: [(Act, &str, &str); 8] = [
     (Act::VolumeDown, "volume_down", "Volume down"),
     (Act::Mute, "mute", "Mute or unmute"),
     (Act::WhatsPlaying, "whats_playing", "Say what's playing"),
+    (Act::FavoritePlaying, "favorite_playing", "Add what's playing to favorites"),
 ];
 
 fn actions(target: Target) -> Vec<(Act, &'static str, &'static str)> {
@@ -68,7 +70,7 @@ fn default_chord(hotkey: Hotkey) -> Option<KeyChord> {
         (_, Act::Mute) => "M",
         (_, Act::WhatsPlaying) => "W",
         (_, Act::ShowWindow) => "S",
-        (_, Act::NextPlayer) => return None,
+        (_, Act::NextPlayer | Act::FavoritePlaying) => return None,
     };
     Some(KeyChord::new(true, true, true, key))
 }

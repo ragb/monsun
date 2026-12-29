@@ -12,7 +12,7 @@ wx_utils::seq_ids!(6100 =>
     SELECT_PLAYER, NEXT_PLAYER, GROUP, UNGROUP, TRANSFER, POWER, SLEEP_TIMER, _PLAY_HERE,
     PAGE_MUSIC, PAGE_QUEUE, PAGE_PLAYERS, NEXT_PANE,
     OPEN_LOGS, ABOUT, HOME, PLAYER_WINDOW, SORT,
-    FILTER, MOVE_UP, MOVE_DOWN, RENAME, MARK_PLAYED, HIDE_PLAYED, SPEED, JOIN, BRING,
+    FILTER, MOVE_UP, MOVE_DOWN, RENAME, MARK_PLAYED, HIDE_PLAYED, SPEED, JOIN, BRING, FAVORITE_PLAYING,
 );
 
 /// Puts "Sign in" at the top of the File menu or, when `user` is signed in, "Sign out".
@@ -131,6 +131,7 @@ pub fn menu_bar() -> MenuBar {
         .append_item(MUTE, "&Mute or unmute\tCtrl+M", "")
         .append_separator()
         .append_item(WHATS_PLAYING, "Say &what's playing\tCtrl+T", "")
+        .append_item(FAVORITE_PLAYING, "Add what's playing to fa&vorites\tCtrl+Shift+D", "On the radio, the song that is on")
         .build();
     let queue = Menu::builder()
         .append_check_item(SHUFFLE, "&Shuffle\tCtrl+H", "Play the queue in random order")

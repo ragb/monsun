@@ -14,7 +14,7 @@ use super::{App, MUSIC, PLAYERS, QUEUE};
 use super::choosers::one_of;
 use super::commands as id;
 use crate::library::{self, Entry, Listing, PAGE, Part, Query, Source};
-use crate::model::{Item, MediaType};
+use crate::model::{Item, MediaType, Player};
 use crate::order::Order;
 use crate::rows::Rows;
 
@@ -108,7 +108,7 @@ pub struct MusicPage {
     search_row: Panel,
     search: TextCtrl,
     kind: Choice,
-    /// The filter's field, only there while filtering.
+    /// The filter's field, there for the lists that can be filtered.
     filter_row: Panel,
     filter: TextCtrl,
     heading: StaticText,
@@ -349,12 +349,16 @@ impl MusicPage {
         let title = view.full_title();
         self.heading.set_label(&title.replace('&', "&&"));
         self.list.set_name(&title);
-        if !self.filter.has_focus() {
-            if self.filter.get_value() != view.query.filter {
-                self.filter.change_value(&view.query.filter);
-            }
-            self.show_filter(!view.query.filter.is_empty());
+        let filters = view.source.filters();
+        if !filters && self.filter.has_focus() {
+            self.list.set_focus();
         }
+        // Not changed under someone typing in it.
+        let other_list = !self.showing(|s| *s == view.source);
+        if (other_list || !self.filter.has_focus()) && self.filter.get_value() != view.query.filter {
+            self.filter.change_value(&view.query.filter);
+        }
+        self.show_filter(filters);
         *self.view.borrow_mut() = Some(view);
         self.list.update_labelled(rows, select);
         // Not taken away from under someone typing.
@@ -711,13 +715,12 @@ impl App {
         }
     }
 
-    /// Brings up the filter's field, for the lists that have one.
+    /// Goes to the filter's field, for the lists that have one.
     pub fn start_filter(self: &Rc<Self>) {
         self.show_page(MUSIC);
         if !self.music.showing(Source::filters) {
             return self.report("This list can't be filtered");
         }
-        self.music.show_filter(true);
         self.music.filter.set_focus();
         self.music.filter.select_all();
     }
@@ -747,11 +750,10 @@ impl App {
         }
     }
 
-    /// Escape: all the rows again, and the field goes.
+    /// Escape: all the rows again.
     fn clear_filter(self: &Rc<Self>) {
         self.music.filter.change_value("");
         self.music.list.set_focus();
-        self.music.show_filter(false);
         // Also when an answer to the last letters is still on its way.
         self.music.next_opening();
         self.filter_now();
@@ -901,6 +903,44 @@ impl App {
         let favorite = !item.favorite;
         let done = if favorite { "Added to favorites" } else { "Removed from favorites" };
         self.change("music/favorites/set_item", json!({ "item": item.uri, "favorite": favorite }), done);
+    }
+
+    /// Adds what `player` plays to the favorites. The server knows the song on many radio
+    /// stations, but finds it by name, so the answer says which one it took.
+    pub fn favorite_playing(self: &Rc<Self>, player: &Player) {
+        let (playing, song) = {
+            let live = self.live.borrow();
+            let leader = live.leader(player);
+            // Without an artist it's the name of the station.
+            let song = leader.artist.as_ref().and_then(|_| leader.now_playing());
+            (live.queue_of(player).and_then(|q| q.current.clone()), song)
+        };
+        self.ask("players/currently_playing_track", json!({ "player_id": player.id }), move |app, answer| {
+            let item = match answer {
+                Ok(track) => Item::parse(&track).or_else(|| playing.clone().filter(|i| i.kind != MediaType::Radio)),
+                Err(e) => return app.report(&format!("Cannot read what's playing: {e}")),
+            };
+            let Some(item) = item else {
+                return app.report(&match (playing, song) {
+                    (None, _) => "Nothing playing".into(),
+                    (_, Some(song)) => format!("Cannot find {song} in your music services"),
+                    _ => "The station doesn't say which song is playing".into(),
+                });
+            };
+            let name = match item.artists.first() {
+                Some(artist) => format!("{} by {}", item.title(), artist.name),
+                None => item.title(),
+            };
+            if item.favorite {
+                return app.report(&format!("Already a favorite: {name}"));
+            }
+            app.ask("music/favorites/set_item", json!({ "item": item.uri, "favorite": true }), move |app, answer| {
+                app.report(&match answer {
+                    Ok(_) => format!("Added to favorites: {name}"),
+                    Err(e) => format!("Cannot add it to favorites: {e}"),
+                });
+            });
+        });
     }
 
     pub fn toggle_library(self: &Rc<Self>) {

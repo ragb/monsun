@@ -859,6 +859,7 @@ impl App {
             Act::VolumeDown => id::VOLUME_DOWN,
             Act::Mute => id::MUTE,
             Act::WhatsPlaying => id::WHATS_PLAYING,
+            Act::FavoritePlaying => id::FAVORITE_PLAYING,
         };
         if !self.is_connected() {
             return self.speech.say("Monsun is not connected");
@@ -895,6 +896,7 @@ impl App {
                 let text = bar::describe_playing(&self.live.borrow(), player);
                 self.speech.say(&format!("{text}. {}", player.name));
             }
+            id::FAVORITE_PLAYING => self.favorite_playing(player),
             id::SELECT_PLAYER => self.select_player(&player.id, true),
             id::GROUP => self.group_dialog(player),
             id::JOIN => self.join_dialog(player),

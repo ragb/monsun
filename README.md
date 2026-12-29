@@ -51,8 +51,8 @@ played last, whichever make sense for it. Each kind of list remembers its order.
 go back to their own order when you open them again; until then, playing from them follows the order
 you see. Search results, recommendations and the like stay as the server ranks them.
 
-`Ctrl+Shift+F` filters the open list: type some text and only the rows with it stay. `Enter` goes to
-the list, and `Escape` brings all the rows back. It works in the library, inside artists, albums,
+The Filter field above a list, `Shift+Tab` from it or `Ctrl+Shift+F`, keeps only the rows with the text
+you type. `Enter` goes to the list, and `Escape` brings all the rows back. It works in the library, inside artists, albums,
 playlists and podcasts, and in a music provider's folders.
 
 Typing the start of a name goes to it. Long lists of artists, albums and tracks are read as you go,
@@ -64,6 +64,9 @@ Assistant can be renamed from the context menu.
 
 Podcast episodes and audiobooks can be marked as played or unplayed in the Item menu, View > Hide
 played episodes leaves out the ones you heard, and Playback > Speed plays them faster or slower.
+
+Playback > Add what's playing to favorites does it without looking for the track. On the radio it adds
+the song that is on, when the station says which, and tells you the one it found.
 
 The button, or `Ctrl+4`, opens the player's controls: position, volume, mute, shuffle and repeat.
 `Escape` closes them. The status bar shows the connection and what this computer's player is doing.
@@ -88,6 +91,7 @@ The most used:
 | `F7`, `F8`, `F9` | Previous track, play or pause, next track |
 | `Ctrl+Up`, `Ctrl+Down`, `Ctrl+M` | Volume and mute |
 | `Ctrl+T` | Says what's playing |
+| `Ctrl+Shift+D` | Adds what's playing to the favorites |
 | `Ctrl+P` | Controls the next player |
 | `Ctrl+J` | Joins another player, to play the same together |
 | `Ctrl+G` | Chooses which players are in the group |
@@ -118,7 +122,8 @@ first start or in the preferences:
 | `Ctrl+Alt+Shift+W` | Says what's playing |
 | `Ctrl+Alt+Shift+S` | Shows or hides the window |
 
-The preferences change them. There is also a second set, empty at first, for the player selected in
+The preferences change them. Adding what's playing to the favorites has no hotkey until you give it
+one. There is also a second set, empty at first, for the player selected in
 the app.
 
 ### Preferences

@@ -315,18 +315,27 @@ impl App {
         self.refresh();
 
         let config = self.config.borrow();
-        let saved = normalize_server_url(&config.server_url).ok().zip(secrets::load(&config.server_id));
+        let url = normalize_server_url(&config.server_url).ok();
+        let server_id = config.server_id.clone();
         drop(config);
-        match saved {
-            Some((url, token)) => self.connect(Account { url, token }),
-            None => {
-                self.status("Not signed in");
-                if self.frame.is_shown() {
-                    // Once the window is up, so the dialog is over it.
-                    post_to_ui(|| with_app(App::sign_in));
+        // Not on the UI thread: macOS asks the user before a new build of the app may read the
+        // keychain, and the window would stand still until they answer.
+        let reading = crate::rt().spawn_blocking(move || secrets::load(&server_id));
+        let weak = Rc::downgrade(self);
+        spawn_for(&self.frame, async move {
+            let token = reading.await.ok().flatten();
+            let Some(app) = weak.upgrade() else { return };
+            match url.zip(token) {
+                Some((url, token)) => app.connect(Account { url, token }),
+                None => {
+                    app.status("Not signed in");
+                    if app.frame.is_shown() {
+                        // Once the window is up, so the dialog is over it.
+                        post_to_ui(|| with_app(App::sign_in));
+                    }
                 }
             }
-        }
+        });
     }
 
     fn show_window(&self) {

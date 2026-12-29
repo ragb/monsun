@@ -27,10 +27,20 @@ const FIND_TIME: Duration = Duration::from_secs(4);
 pub fn run(parent: &Frame, address: &str) -> Option<SignedIn> {
     let (url, connection, providers) = choose_server(parent, address)?;
     let token = choose_method(parent, &connection, providers)?;
-    let server_id = connection.info.get("server_id").and_then(serde_json::Value::as_str);
+    let server_id = connection
+        .info
+        .get("server_id")
+        .and_then(serde_json::Value::as_str);
     // Without an ID the address will do: all it's for is filing the token.
-    let server_id = server_id.filter(|id| !id.is_empty()).unwrap_or(url.as_str()).to_owned();
-    Some(SignedIn { url, server_id, token })
+    let server_id = server_id
+        .filter(|id| !id.is_empty())
+        .unwrap_or(url.as_str())
+        .to_owned();
+    Some(SignedIn {
+        url,
+        server_id,
+        token,
+    })
 }
 
 type Reached = (Url, Connection, Vec<Provider>);
@@ -39,7 +49,10 @@ fn choose_server(parent: &Frame, address: &str) -> Option<Reached> {
     let dialog = Dialog::builder(parent, "Sign in to Music Assistant").build();
     let form = Form::new(dialog);
     let field = form.labeled("Server &address:", |p| {
-        TextCtrl::builder(p).with_value(address).with_size(Size::new(p.from_dip_int(360), -1)).build()
+        TextCtrl::builder(p)
+            .with_value(address)
+            .with_size(Size::new(p.from_dip_int(360), -1))
+            .build()
     });
     field.set_tooltip("Such as homeassistant.local or http://192.168.1.10:8095");
     let list = form.labeled_above("Servers &found on your network:", true, |p| {
@@ -60,7 +73,10 @@ fn choose_server(parent: &Frame, address: &str) -> Option<Reached> {
     spawn_for(&dialog, async move {
         let mut first = true;
         loop {
-            let servers = match crate::rt().spawn_blocking(|| discovery::find(FIND_TIME)).await {
+            let servers = match crate::rt()
+                .spawn_blocking(|| discovery::find(FIND_TIME))
+                .await
+            {
                 Ok(Ok(servers)) => servers,
                 Ok(Err(e)) => {
                     tracing::warn!("cannot look for servers: {e}");
@@ -73,7 +89,9 @@ fn choose_server(parent: &Frame, address: &str) -> Option<Reached> {
                 continue;
             }
             first = false;
-            let chosen = list.get_selection().and_then(|i| shown.borrow().get(i as usize).cloned());
+            let chosen = list
+                .get_selection()
+                .and_then(|i| shown.borrow().get(i as usize).cloned());
             list.clear();
             if servers.is_empty() {
                 list.append("None found yet. Still looking, or type the address above.");
@@ -94,7 +112,10 @@ fn choose_server(parent: &Frame, address: &str) -> Option<Reached> {
         }
     });
     list.on_selection_changed(move |_| {
-        if let Some(server) = list.get_selection().and_then(|i| found.borrow().get(i as usize).cloned()) {
+        if let Some(server) = list
+            .get_selection()
+            .and_then(|i| found.borrow().get(i as usize).cloned())
+        {
             field.change_value(&server.url);
         }
     });
@@ -129,7 +150,11 @@ fn choose_server(parent: &Frame, address: &str) -> Option<Reached> {
                     dialog.end_modal(ID_OK);
                 }
                 Ok(Err(e)) => {
-                    message(&dialog, format!("Cannot reach Music Assistant at {url}\n{e}"), crate::APP_NAME);
+                    message(
+                        &dialog,
+                        format!("Cannot reach Music Assistant at {url}\n{e}"),
+                        crate::APP_NAME,
+                    );
                     field.set_focus();
                 }
                 Err(_) => {}
@@ -160,10 +185,20 @@ impl Method {
     }
 }
 
-fn choose_method(parent: &Frame, connection: &Connection, providers: Vec<Provider>) -> Option<String> {
+fn choose_method(
+    parent: &Frame,
+    connection: &Connection,
+    providers: Vec<Provider>,
+) -> Option<String> {
     let mut methods: Vec<Method> = providers
         .into_iter()
-        .map(|p| if p.in_browser { Method::Browser(p.id) } else { Method::Password })
+        .map(|p| {
+            if p.in_browser {
+                Method::Browser(p.id)
+            } else {
+                Method::Password
+            }
+        })
         .collect();
     // Home Assistant's own sign-in is the one most people have.
     methods.sort_by_key(|m| !matches!(m, Method::Browser(_)));
@@ -173,13 +208,26 @@ fn choose_method(parent: &Frame, connection: &Connection, providers: Vec<Provide
     let form = Form::new(dialog);
     let wide = Size::new(dialog.from_dip_int(320), -1);
     let method = form.labeled("Sign in &with:", |p| {
-        Choice::builder(p).with_choices(methods.iter().map(Method::label).collect()).with_selection(Some(0)).build()
+        Choice::builder(p)
+            .with_choices(methods.iter().map(Method::label).collect())
+            .with_selection(Some(0))
+            .build()
     });
-    let user = form.labeled("&User name:", |p| TextCtrl::builder(p).with_size(wide).build());
-    let password = form
-        .labeled("&Password:", |p| TextCtrl::builder(p).with_style(TextCtrlStyle::Password).with_size(wide).build());
-    let token =
-        form.labeled("Access &token:", |p| TextCtrl::builder(p).with_style(TextCtrlStyle::Password).with_size(wide).build());
+    let user = form.labeled("&User name:", |p| {
+        TextCtrl::builder(p).with_size(wide).build()
+    });
+    let password = form.labeled("&Password:", |p| {
+        TextCtrl::builder(p)
+            .with_style(TextCtrlStyle::Password)
+            .with_size(wide)
+            .build()
+    });
+    let token = form.labeled("Access &token:", |p| {
+        TextCtrl::builder(p)
+            .with_style(TextCtrlStyle::Password)
+            .with_size(wide)
+            .build()
+    });
     token.set_tooltip("Made in Music Assistant, in your profile's settings");
     let (ok, cancel) = build_ok_cancel_buttons(&dialog, "&Sign in");
     let progress = form.add(|p| StaticText::builder(p).with_label(" ").build());
@@ -190,7 +238,12 @@ fn choose_method(parent: &Frame, connection: &Connection, providers: Vec<Provide
     let methods = Rc::new(methods);
     let chosen = {
         let methods = Rc::clone(&methods);
-        move || method.get_selection().and_then(|i| methods.get(i as usize).cloned()).unwrap_or(Method::Token)
+        move || {
+            method
+                .get_selection()
+                .and_then(|i| methods.get(i as usize).cloned())
+                .unwrap_or(Method::Token)
+        }
     };
     let show_fields = {
         let chosen = chosen.clone();
@@ -223,11 +276,16 @@ fn choose_method(parent: &Frame, connection: &Connection, providers: Vec<Provide
             return;
         }
         ok.enable(false);
-        let text = if matches!(how, Method::Browser(_)) { "Finish signing in in your browser." } else { "Signing in…" };
+        let text = if matches!(how, Method::Browser(_)) {
+            "Finish signing in in your browser."
+        } else {
+            "Signing in…"
+        };
         progress.set_label(text);
         live_region::announce(progress, text);
         let client = client.clone();
-        let work = crate::rt().spawn(async move { sign_in(client, how, name, secret, pasted).await });
+        let work =
+            crate::rt().spawn(async move { sign_in(client, how, name, secret, pasted).await });
         // Closing the dialog drops this, which stops waiting for the browser.
         let work = AbortOnDrop(work);
         let result = Rc::clone(&result);
@@ -286,6 +344,8 @@ async fn sign_in(
         Method::Password => auth::password(&client, user.trim(), &password).await?,
         Method::Token => pasted.trim().to_owned(),
     };
-    api::sign_in(&client, &token).await.map_err(|e| e.to_string())?;
+    api::sign_in(&client, &token)
+        .await
+        .map_err(|e| e.to_string())?;
     Ok(token)
 }

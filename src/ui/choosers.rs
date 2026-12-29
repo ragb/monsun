@@ -17,7 +17,10 @@ pub fn one_of(
     let form = Form::new(dialog);
     let list = form.labeled_above(label, true, |p| {
         let size = Size::new(p.from_dip_int(340), p.from_dip_int(220));
-        ListBox::builder(p).with_choices(rows.to_vec()).with_size(size).build()
+        ListBox::builder(p)
+            .with_choices(rows.to_vec())
+            .with_size(size)
+            .build()
     });
     if !rows.is_empty() {
         list.set_selection(start as u32, true);

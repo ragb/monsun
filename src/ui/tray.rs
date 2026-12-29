@@ -28,7 +28,8 @@ mod windows {
     impl Tray {
         /// `command` gets the ID of what was chosen; clicking the icon is [`id::SHOW`].
         pub fn new(command: impl Fn(Id) + Clone + 'static) -> Option<Self> {
-            let image = BitmapBundle::from_svg_data(SVG, Size::new(SIZE, SIZE)).filter(BitmapBundle::is_ok)?;
+            let image = BitmapBundle::from_svg_data(SVG, Size::new(SIZE, SIZE))
+                .filter(BitmapBundle::is_ok)?;
             let icon = TaskBarIcon::builder().with_tooltip(crate::APP_NAME).build();
             let mut menu = Menu::builder()
                 .append_item(id::SHOW, "&Show Monsun", "")
@@ -43,7 +44,12 @@ mod windows {
             let chosen = command.clone();
             icon.on_menu(move |event| chosen(event.get_id()));
             icon.on_left_up(move |_| command(id::SHOW));
-            let tray = Self { icon, image, _menu: RefCell::new(menu), shown: Cell::new(false) };
+            let tray = Self {
+                icon,
+                image,
+                _menu: RefCell::new(menu),
+                shown: Cell::new(false),
+            };
             tray.show();
             Some(tray)
         }
@@ -56,7 +62,8 @@ mod windows {
 
         pub fn show(&self) {
             if !self.shown.get() {
-                self.shown.set(self.icon.set_icon_bundle(&self.image, crate::APP_NAME));
+                self.shown
+                    .set(self.icon.set_icon_bundle(&self.image, crate::APP_NAME));
             }
         }
 
@@ -69,7 +76,8 @@ mod windows {
 
         pub fn balloon(&self, text: &str) {
             if self.shown.get() {
-                self.icon.show_balloon(crate::APP_NAME, text, 10_000, 0, None);
+                self.icon
+                    .show_balloon(crate::APP_NAME, text, 10_000, 0, None);
             }
         }
 

@@ -111,7 +111,11 @@ impl Order {
             "year"
         };
         // Without "The" and the like in front, where the server can.
-        let name = if inside(MediaType::Playlist) { "name" } else { "sort_name" };
+        let name = if inside(MediaType::Playlist) {
+            "name"
+        } else {
+            "sort_name"
+        };
         match self {
             Self::Own if inside(MediaType::Album) => ("track_number", "asc"),
             Self::Own => ("position", "asc"),
@@ -147,20 +151,32 @@ impl Source {
         use Order::*;
         match self {
             Self::Library { kind, favorites } => match (kind, favorites) {
-                (MediaType::Album, false) => &[Name, NameDown, Artist, Newest, Oldest, Added, Played, MostPlayed],
-                (MediaType::Album, true) => &[Name, NameDown, Artist, Newest, Oldest, Liked, Added, Played, MostPlayed],
-                (MediaType::Track, false) => &[Name, NameDown, Artist, Added, Played, MostPlayed, Shortest, Longest],
-                (MediaType::Track, true) => {
-                    &[Name, NameDown, Artist, Liked, Added, Played, MostPlayed, Shortest, Longest]
+                (MediaType::Album, false) => &[
+                    Name, NameDown, Artist, Newest, Oldest, Added, Played, MostPlayed,
+                ],
+                (MediaType::Album, true) => &[
+                    Name, NameDown, Artist, Newest, Oldest, Liked, Added, Played, MostPlayed,
+                ],
+                (MediaType::Track, false) => &[
+                    Name, NameDown, Artist, Added, Played, MostPlayed, Shortest, Longest,
+                ],
+                (MediaType::Track, true) => &[
+                    Name, NameDown, Artist, Liked, Added, Played, MostPlayed, Shortest, Longest,
+                ],
+                (MediaType::Audiobook, false) => {
+                    &[Name, NameDown, Added, Played, Shortest, Longest]
                 }
-                (MediaType::Audiobook, false) => &[Name, NameDown, Added, Played, Shortest, Longest],
-                (MediaType::Audiobook, true) => &[Name, NameDown, Liked, Added, Played, Shortest, Longest],
-                (MediaType::Artist | MediaType::Playlist | MediaType::Radio | MediaType::Podcast, false) => {
-                    &[Name, NameDown, Added, Played, MostPlayed]
+                (MediaType::Audiobook, true) => {
+                    &[Name, NameDown, Liked, Added, Played, Shortest, Longest]
                 }
-                (MediaType::Artist | MediaType::Playlist | MediaType::Radio | MediaType::Podcast, true) => {
-                    &[Name, NameDown, Liked, Added, Played, MostPlayed]
-                }
+                (
+                    MediaType::Artist | MediaType::Playlist | MediaType::Radio | MediaType::Podcast,
+                    false,
+                ) => &[Name, NameDown, Added, Played, MostPlayed],
+                (
+                    MediaType::Artist | MediaType::Playlist | MediaType::Radio | MediaType::Podcast,
+                    true,
+                ) => &[Name, NameDown, Liked, Added, Played, MostPlayed],
                 _ => &[],
             },
             Self::Inside(item) => match item.kind {
@@ -179,10 +195,18 @@ impl Source {
     /// matters, so another one is for that visit only.
     pub fn order_key(&self) -> Option<String> {
         match self {
-            Self::Library { kind, favorites: false } => Some(format!("library_{}", kind.id())),
-            Self::Library { kind, favorites: true } => Some(format!("favorite_{}", kind.id())),
+            Self::Library {
+                kind,
+                favorites: false,
+            } => Some(format!("library_{}", kind.id())),
+            Self::Library {
+                kind,
+                favorites: true,
+            } => Some(format!("favorite_{}", kind.id())),
             Self::Inside(item) if item.kind == MediaType::Artist => Some("artist_albums".into()),
-            Self::Inside(item) if item.kind == MediaType::Podcast => Some("podcast_episodes".into()),
+            Self::Inside(item) if item.kind == MediaType::Podcast => {
+                Some("podcast_episodes".into())
+            }
             Self::ArtistTracks(_) => Some("artist_tracks".into()),
             _ => None,
         }
@@ -197,7 +221,9 @@ mod tests {
     use crate::model::Item;
 
     fn inside(kind: &str) -> Source {
-        Source::Inside(Box::new(Item::parse(&json!({ "name": "x", "media_type": kind })).unwrap()))
+        Source::Inside(Box::new(
+            Item::parse(&json!({ "name": "x", "media_type": kind })).unwrap(),
+        ))
     }
 
     #[test]
@@ -210,23 +236,39 @@ mod tests {
 
     #[test]
     fn the_usual_order_is_not_asked_for() {
-        let albums = Source::Library { kind: MediaType::Album, favorites: false };
+        let albums = Source::Library {
+            kind: MediaType::Album,
+            favorites: false,
+        };
         let mut args = json!({});
         Order::Name.ask(&albums, &mut args);
         assert_eq!(args, json!({}));
         Order::Newest.ask(&albums, &mut args);
-        assert_eq!(args, json!({ "sort_field": "year", "sort_direction": "desc" }));
+        assert_eq!(
+            args,
+            json!({ "sort_field": "year", "sort_direction": "desc" })
+        );
     }
 
     #[test]
     fn newest_is_what_each_list_knows_of_age() {
         let field = |kind| Order::Oldest.sort(&inside(kind)).0;
-        assert_eq!((field("podcast"), field("artist")), ("position", "release_date"));
+        assert_eq!(
+            (field("podcast"), field("artist")),
+            ("position", "release_date")
+        );
     }
 
     #[test]
     fn only_lists_with_an_order_to_choose_have_any() {
-        assert!(Source::Search { text: "x".into(), kind: None }.orders().is_empty());
+        assert!(
+            Source::Search {
+                text: "x".into(),
+                kind: None
+            }
+            .orders()
+            .is_empty()
+        );
         assert!(Source::Discover.orders().is_empty() && Source::RecentlyPlayed.orders().is_empty());
         assert_eq!(inside("playlist").orders()[0], Order::Own);
         assert_eq!(inside("playlist").order_key(), None);

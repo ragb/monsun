@@ -16,7 +16,8 @@ use crate::player::output_devices;
 use crate::rows::{self, Details};
 
 #[cfg(windows)]
-const TRAY_LABEL: &str = "Keep &running in the notification area when the window is closed or minimized";
+const TRAY_LABEL: &str =
+    "Keep &running in the notification area when the window is closed or minimized";
 #[cfg(not(windows))]
 const TRAY_LABEL: &str = "Keep &running in the menu bar when the window is closed or minimized";
 const HOTKEYS_LABEL: &str = "Use &global hotkeys, which control the music from any program";
@@ -37,7 +38,11 @@ fn save_autostart(parent: &dyn WxWidget, wanted: bool) {
 
 fn keep_name(config: &mut Config, typed: &str) {
     let typed = typed.trim();
-    config.player_name = if typed.is_empty() { crate::config::default_player_name() } else { typed.to_owned() };
+    config.player_name = if typed.is_empty() {
+        crate::config::default_player_name()
+    } else {
+        typed.to_owned()
+    };
 }
 
 /// The choice of where this computer's player sounds.
@@ -50,7 +55,14 @@ impl Device {
     fn new<P: WxWidget + Copy>(form: &Form<P>, config: &Config) -> Self {
         // The first row follows Windows; a chosen device that's unplugged keeps its row.
         let devices = output_devices();
-        let mut rows = vec![if cfg!(windows) { "Windows' default device" } else { "The system's default device" }.to_owned()];
+        let mut rows = vec![
+            if cfg!(windows) {
+                "Windows' default device"
+            } else {
+                "The system's default device"
+            }
+            .to_owned(),
+        ];
         rows.extend(devices.iter().map(|d| d.name.clone()));
         let mut ids: Vec<Option<String>> = vec![None];
         ids.extend(devices.into_iter().map(|d| Some(d.id)));
@@ -58,15 +70,24 @@ impl Device {
             rows.push("The device chosen before, not connected".into());
             ids.push(config.output_device.clone());
         }
-        let current = ids.iter().position(|id| *id == config.output_device).unwrap_or(0);
+        let current = ids
+            .iter()
+            .position(|id| *id == config.output_device)
+            .unwrap_or(0);
         let choice = form.labeled("Sound &output:", |p| {
-            Choice::builder(p).with_choices(rows).with_selection(Some(current as u32)).build()
+            Choice::builder(p)
+                .with_choices(rows)
+                .with_selection(Some(current as u32))
+                .build()
         });
         Self { choice, ids }
     }
 
     fn chosen(&self) -> Option<String> {
-        self.choice.get_selection().and_then(|i| self.ids.get(i as usize).cloned()).flatten()
+        self.choice
+            .get_selection()
+            .and_then(|i| self.ids.get(i as usize).cloned())
+            .flatten()
     }
 }
 
@@ -78,12 +99,24 @@ struct DetailList {
 }
 
 impl DetailList {
-    fn new(form: &Form<Panel>, panel: &Panel, details: &Details, say: impl Fn(&str) + 'static) -> Rc<Self> {
-        let label = StaticText::builder(panel).with_label("Details after the &name:").build();
+    fn new(
+        form: &Form<Panel>,
+        panel: &Panel,
+        details: &Details,
+        say: impl Fn(&str) + 'static,
+    ) -> Rc<Self> {
+        let label = StaticText::builder(panel)
+            .with_label("Details after the &name:")
+            .build();
         let list = QuietList::new(panel, "Details after the name");
         let gap = wx_utils::dialog_padding(panel);
         let sizer = form.sizer();
-        sizer.add(&label, 0, SizerFlag::Left | SizerFlag::Right | SizerFlag::Top, gap);
+        sizer.add(
+            &label,
+            0,
+            SizerFlag::Left | SizerFlag::Right | SizerFlag::Top,
+            gap,
+        );
         sizer.add(&list, 1, SizerFlag::Expand | SizerFlag::All, gap);
         let row = BoxSizer::builder(Orientation::Horizontal).build();
         let button = |label: &str| {
@@ -95,9 +128,18 @@ impl DetailList {
         let up = button("Move &up");
         let down = button("Move &down");
         let reset = button("&Reset");
-        sizer.add_sizer(&row, 0, SizerFlag::Left | SizerFlag::Right | SizerFlag::Bottom, gap);
+        sizer.add_sizer(
+            &row,
+            0,
+            SizerFlag::Left | SizerFlag::Right | SizerFlag::Bottom,
+            gap,
+        );
 
-        let this = Rc::new(Self { list, details: RefCell::new(details.clone()), say: Box::new(say) });
+        let this = Rc::new(Self {
+            list,
+            details: RefCell::new(details.clone()),
+            say: Box::new(say),
+        });
         this.show(Select::Start);
         let weak = Rc::downgrade(&this);
         let run = move |act: fn(&Self)| {
@@ -124,7 +166,9 @@ impl DetailList {
         this.list.on_activate(run(Self::toggle));
         let (up, down) = (run(|this| this.shift(-1)), run(|this| this.shift(1)));
         this.list.on_key_down(move |event| {
-            let WindowEventData::Keyboard(key) = event else { return false };
+            let WindowEventData::Keyboard(key) = event else {
+                return false;
+            };
             if !key.alt_down() || key.control_down() || key.shift_down() {
                 return false;
             }
@@ -148,7 +192,9 @@ impl DetailList {
     }
 
     fn toggle(&self) {
-        let Some(row) = self.list.selected_index() else { return };
+        let Some(row) = self.list.selected_index() else {
+            return;
+        };
         let shown = {
             let choice = &mut self.details.borrow_mut().0[row];
             choice.shown = !choice.shown;
@@ -159,9 +205,15 @@ impl DetailList {
     }
 
     fn shift(&self, by: isize) {
-        let Some(row) = self.list.selected_index() else { return };
-        let to = row.checked_add_signed(by).filter(|to| *to < self.list.len());
-        let Some(to) = to else { return (self.say)("Cannot move further") };
+        let Some(row) = self.list.selected_index() else {
+            return;
+        };
+        let to = row
+            .checked_add_signed(by)
+            .filter(|to| *to < self.list.len());
+        let Some(to) = to else {
+            return (self.say)("Cannot move further");
+        };
         self.details.borrow_mut().0.swap(row, to);
         self.show(Select::Keep);
         (self.say)(&format!("Moved to {}", to + 1));
@@ -178,7 +230,9 @@ pub fn first_run(parent: &Frame, config: &mut Config) {
     let form = Form::new(dialog);
     let here = form.check_box(HERE_LABEL);
     here.set_value(config.player_enabled);
-    let name = form.labeled(NAME_LABEL, |p| TextCtrl::builder(p).with_value(&config.player_name).build());
+    let name = form.labeled(NAME_LABEL, |p| {
+        TextCtrl::builder(p).with_value(&config.player_name).build()
+    });
     let device = Device::new(&form, config);
     let output = device.choice;
     let start = form.check_box(START_LABEL);
@@ -220,7 +274,9 @@ pub fn show(
     dialog.set_name("preferences");
     let tabs = Notebook::builder(&dialog).build();
     let tab = |title: &str| {
-        let panel = Panel::builder(&tabs).with_style(PanelStyle::TabTraversal).build();
+        let panel = Panel::builder(&tabs)
+            .with_style(PanelStyle::TabTraversal)
+            .build();
         (Form::new(panel), panel, title.to_owned())
     };
     let add = |(form, panel, title): (Form<Panel>, Panel, String)| {
@@ -229,7 +285,11 @@ pub fn show(
     };
     let spin = |form: &Form<Panel>, label: &str, min: i32, max: i32, value: i32| {
         form.labeled(label, |p| {
-            SpinCtrl::builder(p).with_min_value(min).with_max_value(max).with_initial_value(value).build()
+            SpinCtrl::builder(p)
+                .with_min_value(min)
+                .with_max_value(max)
+                .with_initial_value(value)
+                .build()
         })
     };
 
@@ -238,10 +298,24 @@ pub fn show(
     start.set_value(autostart::is_enabled());
     let tray = general.0.check_box(TRAY_LABEL);
     tray.set_value(config.keep_in_tray);
-    let announce = general.0.check_box("Say each new &track on the selected player");
+    let announce = general
+        .0
+        .check_box("Say each new &track on the selected player");
     announce.set_value(config.announce_tracks);
-    let step = spin(&general.0, "&Volume change for each key press, in percent:", 1, 25, config.volume_step.into());
-    let skip = spin(&general.0, "S&kip back and forward this far, in seconds:", 1, 300, config.skip_seconds.into());
+    let step = spin(
+        &general.0,
+        "&Volume change for each key press, in percent:",
+        1,
+        25,
+        config.volume_step.into(),
+    );
+    let skip = spin(
+        &general.0,
+        "S&kip back and forward this far, in seconds:",
+        1,
+        300,
+        config.skip_seconds.into(),
+    );
     add(general);
 
     let lists = tab("Item details");
@@ -251,10 +325,18 @@ pub fn show(
     let computer = tab("This computer");
     let here = computer.0.check_box(HERE_LABEL);
     here.set_value(config.player_enabled);
-    let name = computer.0.labeled(NAME_LABEL, |p| TextCtrl::builder(p).with_value(&config.player_name).build());
+    let name = computer.0.labeled(NAME_LABEL, |p| {
+        TextCtrl::builder(p).with_value(&config.player_name).build()
+    });
     let device = Device::new(&computer.0, config);
     let delay_label = "Speaker &delay to make up for, in milliseconds:";
-    let delay = spin(&computer.0, delay_label, 0, 5000, config.static_delay_ms.into());
+    let delay = spin(
+        &computer.0,
+        delay_label,
+        0,
+        5000,
+        config.static_delay_ms.into(),
+    );
     delay.set_tooltip("For speakers that play late, such as Bluetooth ones, when playing together with other players");
     add(computer);
 
@@ -269,7 +351,9 @@ pub fn show(
         text.wrap(p.from_dip_int(420));
         text
     });
-    let change = keys.0.add(|p| Button::builder(p).with_label("Change &hotkeys…").build());
+    let change = keys
+        .0
+        .add(|p| Button::builder(p).with_label("Change &hotkeys…").build());
     change.enable(config.global_hotkeys);
     use_keys.on_toggled(move |_| change.enable(use_keys.get_value()));
     let edited = Rc::clone(&hotkeys);
@@ -282,7 +366,12 @@ pub fn show(
     add(keys);
 
     let sizer = BoxSizer::builder(Orientation::Vertical).build();
-    sizer.add(&tabs, 1, SizerFlag::Expand | SizerFlag::All, wx_utils::dialog_padding(&dialog));
+    sizer.add(
+        &tabs,
+        1,
+        SizerFlag::Expand | SizerFlag::All,
+        wx_utils::dialog_padding(&dialog),
+    );
     let (ok, cancel) = build_ok_cancel_buttons(&dialog, "OK");
     add_ok_cancel_footer(sizer, ok, cancel);
     dialog.set_sizer_and_fit(sizer, true);

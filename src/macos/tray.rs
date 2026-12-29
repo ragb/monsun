@@ -7,7 +7,9 @@ use std::cell::Cell;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_app_kit::{NSImage, NSMenu, NSMenuItem, NSStatusBar, NSStatusItem, NSVariableStatusItemLength};
+use objc2_app_kit::{
+    NSImage, NSMenu, NSMenuItem, NSStatusBar, NSStatusItem, NSVariableStatusItemLength,
+};
 use objc2_foundation::{NSObject, NSString};
 use wxdragon::prelude::Id;
 
@@ -99,7 +101,11 @@ impl Tray {
             }
             button.setToolTip(Some(&name));
         }
-        Some(Self { item, _target: target, shown: Cell::new(true) })
+        Some(Self {
+            item,
+            _target: target,
+            shown: Cell::new(true),
+        })
     }
 
     /// Whether the icon is there. The menu bar is always up, so it is from the start.
@@ -111,7 +117,9 @@ impl Tray {
 
     /// The hover text, which VoiceOver reads on the icon.
     pub fn set_tooltip(&self, text: &str) {
-        let Some(mtm) = MainThreadMarker::new() else { return };
+        let Some(mtm) = MainThreadMarker::new() else {
+            return;
+        };
         if let Some(button) = self.item.button(mtm) {
             button.setToolTip(Some(&NSString::from_str(text)));
             let label = NSString::from_str(text);

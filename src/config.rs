@@ -82,12 +82,21 @@ impl Default for Config {
 }
 
 pub fn default_player_name() -> String {
-    let name = gethostname::gethostname().to_string_lossy().trim().to_owned();
-    if name.is_empty() { "This computer".into() } else { name }
+    let name = gethostname::gethostname()
+        .to_string_lossy()
+        .trim()
+        .to_owned();
+    if name.is_empty() {
+        "This computer".into()
+    } else {
+        name
+    }
 }
 
 fn override_dir() -> Option<PathBuf> {
-    std::env::var_os("MONSUN_CONFIG_DIR").filter(|d| !d.is_empty()).map(PathBuf::from)
+    std::env::var_os("MONSUN_CONFIG_DIR")
+        .filter(|d| !d.is_empty())
+        .map(PathBuf::from)
 }
 
 fn project_dirs() -> Option<directories::ProjectDirs> {
@@ -153,7 +162,8 @@ mod tests {
 
     #[test]
     fn settings_from_other_versions_load() {
-        let config: Config = serde_json::from_str(r#"{"server_url": "http://x", "from_the_future": 1}"#).unwrap();
+        let config: Config =
+            serde_json::from_str(r#"{"server_url": "http://x", "from_the_future": 1}"#).unwrap();
         assert_eq!(config.server_url, "http://x");
         assert!(config.player_enabled && config.keep_in_tray && !config.global_hotkeys);
         let text = serde_json::to_string(&config).unwrap();

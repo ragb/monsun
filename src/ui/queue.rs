@@ -54,8 +54,15 @@ impl QueuePage {
         let list = &app.queue.list;
         let weak = Rc::downgrade(app);
         list.on_key_down(move |event| {
-            let (Some(app), WindowEventData::Keyboard(key)) = (weak.upgrade(), event) else { return false };
-            let command = match (key.get_key_code().unwrap_or(0), key.control_down(), key.shift_down(), key.alt_down()) {
+            let (Some(app), WindowEventData::Keyboard(key)) = (weak.upgrade(), event) else {
+                return false;
+            };
+            let command = match (
+                key.get_key_code().unwrap_or(0),
+                key.control_down(),
+                key.shift_down(),
+                key.alt_down(),
+            ) {
                 (WXK_RETURN | WXK_NUMPAD_ENTER, false, false, false) => {
                     app.play_queue_item();
                     return true;
@@ -84,7 +91,9 @@ impl QueuePage {
         let weak = Rc::downgrade(app);
         list.on_context_menu(move || {
             let Some(app) = weak.upgrade() else { return };
-            let Some(item) = app.queue.selected() else { return };
+            let Some(item) = app.queue.selected() else {
+                return;
+            };
             let mut menu = Menu::builder()
                 .append_item(id::OPEN, "&Play from here", "")
                 .append_item(id::QUEUE_REMOVE, "&Remove from the queue\tDelete", "")
@@ -115,7 +124,11 @@ impl QueuePage {
         let wording = self.rows.borrow();
         let rows = items.iter().map(|item| {
             let label = wording.queue_item(item);
-            let label = if Some(item.id.as_str()) == current { format!("Now playing: {label}") } else { label };
+            let label = if Some(item.id.as_str()) == current {
+                format!("Now playing: {label}")
+            } else {
+                label
+            };
             (item.id.clone(), label)
         });
         let rows = rows.collect();
@@ -141,7 +154,9 @@ impl App {
             return;
         }
         let live = self.live.borrow();
-        let current = queue.and_then(|q| live.queues.get(&q)).and_then(|q| q.current_item_id.clone());
+        let current = queue
+            .and_then(|q| live.queues.get(&q))
+            .and_then(|q| q.current_item_id.clone());
         drop(live);
         if *self.queue.current.borrow() != current {
             self.queue.show_rows(current.as_deref(), Select::Keep);
@@ -167,7 +182,13 @@ impl App {
                 let args = json!({ "queue_id": queue, "limit": PAGE, "offset": offset });
                 let answer = client.call("player_queues/items", args).await?;
                 let rows = answer.as_array().map_or(0, Vec::len);
-                items.extend(answer.as_array().into_iter().flatten().filter_map(QueueItem::parse));
+                items.extend(
+                    answer
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(QueueItem::parse),
+                );
                 if rows < PAGE {
                     break;
                 }
@@ -185,7 +206,11 @@ impl App {
             };
             page.items.replace(items);
             let live = app.live.borrow();
-            let queue = page.shown.borrow().clone().and_then(|q| live.queues.get(&q).cloned());
+            let queue = page
+                .shown
+                .borrow()
+                .clone()
+                .and_then(|q| live.queues.get(&q).cloned());
             drop(live);
             let current = queue.and_then(|q| q.current_item_id);
             // Another queue starts at what's playing in it.
@@ -200,7 +225,11 @@ impl App {
 
     pub fn play_queue_item(self: &Rc<Self>) {
         if let (Some(item), Some(queue)) = (self.queue.selected(), self.queue_id()) {
-            self.send("player_queues/play_index", json!({ "queue_id": queue, "index": item.id }), "Cannot play it");
+            self.send(
+                "player_queues/play_index",
+                json!({ "queue_id": queue, "index": item.id }),
+                "Cannot play it",
+            );
         }
     }
 
@@ -216,7 +245,9 @@ impl App {
     }
 
     pub fn move_queue_item(self: &Rc<Self>, by: i32) {
-        let Some(item) = self.queue.selected() else { return };
+        let Some(item) = self.queue.selected() else {
+            return;
+        };
         self.queue_command(
             "player_queues/move_item",
             json!({ "queue_item_id": item.id, "pos_shift": by }),
@@ -226,56 +257,105 @@ impl App {
         let index = self.queue.list.selected_index().unwrap_or(0);
         let last = self.queue.list.len().saturating_sub(1);
         let place = index.saturating_add_signed(by as isize).min(last);
-        self.speech.say(&if place == index { "Cannot move further".into() } else { format!("Moved to {}", place + 1) });
+        self.speech.say(&if place == index {
+            "Cannot move further".into()
+        } else {
+            format!("Moved to {}", place + 1)
+        });
     }
 
     pub fn remove_queue_item(self: &Rc<Self>) {
         if let Some(item) = self.queue.selected() {
-            self.queue_command("player_queues/delete_item", json!({ "item_id_or_index": item.id }), "Cannot remove it");
+            self.queue_command(
+                "player_queues/delete_item",
+                json!({ "item_id_or_index": item.id }),
+                "Cannot remove it",
+            );
         }
     }
 
     pub fn clear_queue(self: &Rc<Self>) {
-        if self.confirm("Take everything out of the queue and stop?", "Clear the queue") {
+        if self.confirm(
+            "Take everything out of the queue and stop?",
+            "Clear the queue",
+        ) {
             self.queue_command("player_queues/clear", Value::Null, "Cannot clear the queue");
         }
     }
 
     /// Asks how fast to play the podcast or audiobook that's on.
     pub fn choose_speed(self: &Rc<Self>) {
-        let queue = self.queue_id().and_then(|q| self.live.borrow().queues.get(&q).cloned());
+        let queue = self
+            .queue_id()
+            .and_then(|q| self.live.borrow().queues.get(&q).cloned());
         let Some(queue) = queue.filter(|q| q.current.as_ref().is_some_and(Item::is_spoken)) else {
             return self.report("Only podcasts and audiobooks can play faster or slower");
         };
         let now = queue.position.speed();
-        let words = |speed: f64| if speed == 1.0 { "Normal".to_owned() } else { format!("{speed} times") };
+        let words = |speed: f64| {
+            if speed == 1.0 {
+                "Normal".to_owned()
+            } else {
+                format!("{speed} times")
+            }
+        };
         let rows: Vec<String> = SPEEDS.iter().map(|s| words(*s)).collect();
-        let start = SPEEDS.iter().position(|s| *s >= now).unwrap_or(SPEEDS.len() - 1);
-        let Some(chosen) = one_of(&self.frame, "Speed", "&Speed:", "&OK", &rows, start) else { return };
+        let start = SPEEDS
+            .iter()
+            .position(|s| *s >= now)
+            .unwrap_or(SPEEDS.len() - 1);
+        let Some(chosen) = one_of(&self.frame, "Speed", "&Speed:", "&OK", &rows, start) else {
+            return;
+        };
         let args = json!({ "queue_id": queue.id, "speed": SPEEDS[chosen] });
-        self.send("player_queues/set_playback_speed", args, "Cannot change the speed");
+        self.send(
+            "player_queues/set_playback_speed",
+            args,
+            "Cannot change the speed",
+        );
         self.report(&format!("Speed: {}", rows[chosen]));
     }
 
     pub fn save_queue(self: &Rc<Self>) {
-        if let Some(name) = wx_utils::prompt_text(&self.frame, "Playlist &name:", "Save the queue as a playlist") {
-            self.queue_command("player_queues/save_as_playlist", json!({ "name": name }), "Cannot save the playlist");
+        if let Some(name) = wx_utils::prompt_text(
+            &self.frame,
+            "Playlist &name:",
+            "Save the queue as a playlist",
+        ) {
+            self.queue_command(
+                "player_queues/save_as_playlist",
+                json!({ "name": name }),
+                "Cannot save the playlist",
+            );
         }
     }
 
     pub fn toggle_shuffle(self: &Rc<Self>) {
         let on = !self.with_queue(|q| q.shuffle).unwrap_or(false);
-        self.queue_command("player_queues/shuffle", json!({ "shuffle_enabled": on }), "Cannot shuffle");
-        self.speech.say(if on { "Shuffle on" } else { "Shuffle off" });
+        self.queue_command(
+            "player_queues/shuffle",
+            json!({ "shuffle_enabled": on }),
+            "Cannot shuffle",
+        );
+        self.speech
+            .say(if on { "Shuffle on" } else { "Shuffle off" });
     }
 
     pub fn toggle_autoplay(self: &Rc<Self>) {
         let on = !self.with_queue(|q| q.autoplay).unwrap_or(false);
-        self.queue_command("player_queues/autoplay", json!({ "autoplay_enabled": on }), "Cannot change it");
+        self.queue_command(
+            "player_queues/autoplay",
+            json!({ "autoplay_enabled": on }),
+            "Cannot change it",
+        );
     }
 
     pub fn set_repeat(self: &Rc<Self>, repeat: crate::model::Repeat) {
-        self.queue_command("player_queues/repeat", json!({ "repeat_mode": repeat.id() }), "Cannot change repeat");
+        self.queue_command(
+            "player_queues/repeat",
+            json!({ "repeat_mode": repeat.id() }),
+            "Cannot change repeat",
+        );
     }
 
     fn with_queue<T>(&self, read: impl FnOnce(&crate::model::Queue) -> T) -> Option<T> {

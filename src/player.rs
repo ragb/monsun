@@ -13,8 +13,8 @@ use cpal::traits::{DeviceTrait, HostTrait};
 use futures_util::{SinkExt, StreamExt};
 use sendspin::audio::decode::{Decoder, StreamDecoder};
 use sendspin::audio::{
-    AppliedControls, AudioBuffer, AudioFormat, CommitRejected, InstallRejected, OutputError, PlaybackControl,
-    PlayerEvent, PlayerOutput, PlayerSession, SyncedPlayer, SyncedPlayerConfig,
+    AppliedControls, AudioBuffer, AudioFormat, CommitRejected, InstallRejected, OutputError,
+    PlaybackControl, PlayerEvent, PlayerOutput, PlayerSession, SyncedPlayer, SyncedPlayerConfig,
 };
 use sendspin::protocol::messages::{
     AudioFormatSpec, GoodbyeReason, PlayerState, PlayerStateCommand, PlayerV1Support,
@@ -80,7 +80,12 @@ pub fn output_devices() -> Vec<OutputDevice> {
         }
     };
     devices
-        .filter_map(|d| Some(OutputDevice { id: d.id().ok()?.to_string(), name: d.description().ok()?.name().to_owned() }))
+        .filter_map(|d| {
+            Some(OutputDevice {
+                id: d.id().ok()?.to_string(),
+                name: d.description().ok()?.name().to_owned(),
+            })
+        })
         .collect()
 }
 
@@ -114,11 +119,19 @@ impl LocalPlayer {
         // A thread of its own: decoding is steady work, and audio devices like
         // to stay on the thread that opened them.
         let run = move || {
-            crate::rt().block_on(keep_connected(settings, stopped, &status, Arc::new(controls)));
+            crate::rt().block_on(keep_connected(
+                settings,
+                stopped,
+                &status,
+                Arc::new(controls),
+            ));
             status(Status::Stopped);
             let _ = finished.send(());
         };
-        if let Err(e) = std::thread::Builder::new().name("monsun-player".into()).spawn(run) {
+        if let Err(e) = std::thread::Builder::new()
+            .name("monsun-player".into())
+            .spawn(run)
+        {
             tracing::error!("cannot start the player: {e}");
         }
         Self { stop, done }
@@ -156,15 +169,19 @@ async fn keep_connected(
         let started = std::time::Instant::now();
         // The volume changes along the way; a reconnection carries on from it.
         let (latest_tx, latest) = watch::channel(None);
-        let result = connect_and_play(&settings, stopped.clone(), status, &controls, latest_tx).await;
+        let result =
+            connect_and_play(&settings, stopped.clone(), status, &controls, latest_tx).await;
         if *stopped.borrow() || stopped.has_changed().is_err() {
             return;
         }
         if let Some(now) = latest.borrow().clone() {
             let now: AppliedControls = now;
-            (settings.volume, settings.muted, settings.static_delay_ms) = (now.volume, now.muted, now.static_delay_ms);
+            (settings.volume, settings.muted, settings.static_delay_ms) =
+                (now.volume, now.muted, now.static_delay_ms);
         }
-        let reason = result.err().unwrap_or_else(|| "the server closed the connection".into());
+        let reason = result
+            .err()
+            .unwrap_or_else(|| "the server closed the connection".into());
         tracing::warn!("player disconnected: {reason}");
         status(Status::Failed(reason));
         if started.elapsed() > Duration::from_secs(30) {
@@ -181,7 +198,10 @@ async fn keep_connected(
 fn find_device(id: Option<&str>) -> Option<cpal::Device> {
     let host = cpal::default_host();
     if let Some(id) = id {
-        let chosen = host.output_devices().ok()?.find(|d| d.id().is_ok_and(|i| i.to_string() == id));
+        let chosen = host
+            .output_devices()
+            .ok()?
+            .find(|d| d.id().is_ok_and(|i| i.to_string() == id));
         if chosen.is_some() {
             return chosen;
         }
@@ -196,7 +216,9 @@ fn device_id(device: &cpal::Device) -> Option<String> {
 
 /// The formats to offer, the device's own rate first so nothing resamples needlessly.
 fn formats(device: Option<&cpal::Device>) -> Vec<AudioFormatSpec> {
-    let native = device.and_then(|d| d.default_output_config().ok()).map(|c| c.sample_rate());
+    let native = device
+        .and_then(|d| d.default_output_config().ok())
+        .map(|c| c.sample_rate());
     let ranges: Vec<_> = device
         .and_then(|d| d.supported_output_configs().ok())
         .into_iter()
@@ -300,18 +322,32 @@ fn open_output(
     let (player, output, device) = if settings.silent {
         (None, Output::Silent, None)
     } else {
-        let device = find_device(settings.device.as_deref()).ok_or("this computer has no sound output")?;
+        let device =
+            find_device(settings.device.as_deref()).ok_or("this computer has no sound output")?;
         let id = device_id(&device);
         let now = session.controls().borrow().clone();
-        let config =
-            SyncedPlayerConfig { device: Some(device), volume: now.volume, muted: now.muted, buffer_size: None };
-        let player = SyncedPlayer::new(format.clone(), Arc::clone(clock), config).map_err(|e| e.to_string())?;
+        let config = SyncedPlayerConfig {
+            device: Some(device),
+            volume: now.volume,
+            muted: now.muted,
+            buffer_size: None,
+        };
+        let player = SyncedPlayer::new(format.clone(), Arc::clone(clock), config)
+            .map_err(|e| e.to_string())?;
         let output = Output::Device(player.control());
         (Some(player), output, id)
     };
-    match session.begin_output_install().and_then(|permit| permit.install(output)) {
+    match session
+        .begin_output_install()
+        .and_then(|permit| permit.install(output))
+    {
         Ok(()) => {
-            *opened = Some(Opened { player, device, rate: format.sample_rate, channels: format.channels });
+            *opened = Some(Opened {
+                player,
+                device,
+                rate: format.sample_rate,
+                channels: format.channels,
+            });
             Ok(())
         }
         Err(InstallRejected::Closed) => Ok(()),
@@ -321,7 +357,11 @@ fn open_output(
 
 fn describe(format: &AudioFormat) -> String {
     let khz = f64::from(format.sample_rate) / 1000.0;
-    format!("{}, {khz} kHz, {} bit", format!("{:?}", format.codec).to_uppercase(), format.bit_depth)
+    format!(
+        "{}, {khz} kHz, {} bit",
+        format!("{:?}", format.codec).to_uppercase(),
+        format.bit_depth
+    )
 }
 
 async fn connect_and_play(
@@ -331,13 +371,24 @@ async fn connect_and_play(
     on_controls: &ControlsCallback,
     latest: watch::Sender<Option<AppliedControls>>,
 ) -> Result<(), String> {
-    let device = if settings.silent { None } else { find_device(settings.device.as_deref()) };
+    let device = if settings.silent {
+        None
+    } else {
+        find_device(settings.device.as_deref())
+    };
     let builder = ProtocolClientBuilder::builder()
         .persistence(Arc::new(FileStore::new(&settings.data_dir)))
         // Only the server this connects to, signed in, can use it: nothing listens here.
         .unpaired_access(true)
         .name(settings.name.clone())
-        .product_name(Some(if cfg!(windows) { "Monsun for Windows" } else { "Monsun for macOS" }.into()))
+        .product_name(Some(
+            if cfg!(windows) {
+                "Monsun for Windows"
+            } else {
+                "Monsun for macOS"
+            }
+            .into(),
+        ))
         .manufacturer(Some("Monsun".into()))
         .software_version(Some(env!("CARGO_PKG_VERSION").into()))
         .player_v1_support(PlayerV1Support {
@@ -362,7 +413,10 @@ async fn connect_and_play(
         let url = crate::api::websocket_url(&settings.server, "sendspin");
         let (mut socket, _) = connect_async(&url).await.map_err(|e| e.to_string())?;
         let hello = json!({ "type": "auth", "token": settings.token }).to_string();
-        socket.send(Message::text(hello)).await.map_err(|e| e.to_string())?;
+        socket
+            .send(Message::text(hello))
+            .await
+            .map_err(|e| e.to_string())?;
         loop {
             match socket.next().await {
                 Some(Ok(Message::Text(text))) => {
@@ -373,7 +427,9 @@ async fn connect_and_play(
                     return Err("the server refused the sign-in".to_owned());
                 }
                 Some(Ok(Message::Close(frame))) => {
-                    let reason = frame.map(|f| f.reason.to_string()).filter(|r| !r.is_empty());
+                    let reason = frame
+                        .map(|f| f.reason.to_string())
+                        .filter(|r| !r.is_empty());
                     return Err(reason.unwrap_or_else(|| "the server closed the connection".into()));
                 }
                 Some(Ok(_)) => {}
@@ -477,7 +533,13 @@ async fn connect_and_play(
             () = wait_for_stop(&mut stopped) => break,
         }
         if reopen && let Some(decoder) = decoder.as_ref() {
-            match open_output(&mut session, decoder.format(), &clock, settings, &mut opened) {
+            match open_output(
+                &mut session,
+                decoder.format(),
+                &clock,
+                settings,
+                &mut opened,
+            ) {
                 Ok(()) => {
                     retry_output = false;
                     status(Status::Playing(describe(decoder.format())));
@@ -508,7 +570,14 @@ mod tests {
     #[test]
     fn the_devices_own_rate_is_offered_first() {
         let formats = offer(Some(44_100), &[(8_000, 96_000)]);
-        assert_eq!((formats[0].codec.as_str(), formats[0].sample_rate, formats[0].bit_depth), ("flac", 44_100, 24));
+        assert_eq!(
+            (
+                formats[0].codec.as_str(),
+                formats[0].sample_rate,
+                formats[0].bit_depth
+            ),
+            ("flac", 44_100, 24)
+        );
         assert!(formats.iter().any(|f| f.codec == "opus"));
         assert!(formats.iter().all(|f| f.sample_rate <= 96_000));
     }
@@ -516,7 +585,11 @@ mod tests {
     #[test]
     fn a_device_that_says_nothing_gets_a_safe_format() {
         let formats = offer(None, &[]);
-        assert!(formats.iter().all(|f| f.sample_rate == 48_000 && f.channels == 2));
+        assert!(
+            formats
+                .iter()
+                .all(|f| f.sample_rate == 48_000 && f.channels == 2)
+        );
         assert!(!formats.is_empty());
     }
 
@@ -524,9 +597,13 @@ mod tests {
     fn the_id_is_the_public_key() {
         // RFC 7748, section 6.1: Alice's keys.
         let private = [
-            0x77, 0x07, 0x6d, 0x0a, 0x73, 0x18, 0xa5, 0x7d, 0x3c, 0x16, 0xc1, 0x72, 0x51, 0xb2, 0x66, 0x45, 0xdf,
-            0x4c, 0x2f, 0x87, 0xeb, 0xc0, 0x99, 0x2a, 0xb1, 0x77, 0xfb, 0xa5, 0x1d, 0xb9, 0x2c, 0x2a,
+            0x77, 0x07, 0x6d, 0x0a, 0x73, 0x18, 0xa5, 0x7d, 0x3c, 0x16, 0xc1, 0x72, 0x51, 0xb2,
+            0x66, 0x45, 0xdf, 0x4c, 0x2f, 0x87, 0xeb, 0xc0, 0x99, 0x2a, 0xb1, 0x77, 0xfb, 0xa5,
+            0x1d, 0xb9, 0x2c, 0x2a,
         ];
-        assert_eq!(id_of(private), "hSDwCYkwp1R0i33ctD73Wg2_Og0mOBr066SpjqqbTmo");
+        assert_eq!(
+            id_of(private),
+            "hSDwCYkwp1R0i33ctD73Wg2_Og0mOBr066SpjqqbTmo"
+        );
     }
 }

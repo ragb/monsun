@@ -8,11 +8,17 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde_json::Value;
 
 fn text(v: &Value, key: &str) -> String {
-    v.get(key).and_then(Value::as_str).unwrap_or_default().to_owned()
+    v.get(key)
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned()
 }
 
 fn some_text(v: &Value, key: &str) -> Option<String> {
-    v.get(key).and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_owned)
+    v.get(key)
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
 }
 
 fn flag(v: &Value, key: &str) -> bool {
@@ -29,16 +35,28 @@ fn level(v: &Value, key: &str) -> Option<u8> {
 
 fn list(v: &Value, key: &str) -> Vec<String> {
     let items = v.get(key).and_then(Value::as_array);
-    items.into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect()
+    items
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(str::to_owned)
+        .collect()
 }
 
 fn now() -> f64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs_f64()
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs_f64()
 }
 
 /// A length for screen readers and eyes: "3 min 45 sec". "3:45" reads as a time of day.
 pub fn duration(seconds: f64) -> String {
-    let total = if seconds.is_finite() { seconds.max(0.0).round() as u64 } else { 0 };
+    let total = if seconds.is_finite() {
+        seconds.max(0.0).round() as u64
+    } else {
+        0
+    };
     let (h, m, s) = (total / 3600, total / 60 % 60, total % 60);
     let mut parts = Vec::new();
     if h > 0 {
@@ -118,7 +136,15 @@ impl MediaType {
 
     /// Whether opening it shows what's inside, rather than playing it.
     pub const fn opens(self) -> bool {
-        matches!(self, Self::Artist | Self::Album | Self::Playlist | Self::Podcast | Self::Genre | Self::Folder)
+        matches!(
+            self,
+            Self::Artist
+                | Self::Album
+                | Self::Playlist
+                | Self::Podcast
+                | Self::Genre
+                | Self::Folder
+        )
     }
 }
 
@@ -159,11 +185,17 @@ pub struct Item {
 fn quality(format: &Value) -> Option<((bool, i64, i64), String)> {
     let codec = some_text(format, "content_type").filter(|c| c != "?")?;
     let value = |key| format.get(key).and_then(Value::as_i64).unwrap_or(0);
-    let lossless = ["flac", "alac", "wav", "aiff", "dsf", "ape", "wv", "wavpack", "tak"].contains(&codec.as_str());
+    let lossless = [
+        "flac", "alac", "wav", "aiff", "dsf", "ape", "wv", "wavpack", "tak",
+    ]
+    .contains(&codec.as_str());
     let name = codec.to_uppercase();
     let (rate, depth, bits) = (value("sample_rate"), value("bit_depth"), value("bit_rate"));
     Some(if lossless {
-        ((true, rate, depth), format!("{name} {} kHz {depth} bit", rate as f64 / 1000.0))
+        (
+            (true, rate, depth),
+            format!("{name} {} kHz {depth} bit", rate as f64 / 1000.0),
+        )
     } else if bits > 0 {
         ((false, bits, 0), format!("{name} {bits} kbps"))
     } else {
@@ -173,10 +205,20 @@ fn quality(format: &Value) -> Option<((bool, i64, i64), String)> {
 
 impl Item {
     pub fn parse(v: &Value) -> Option<Self> {
-        let name = some_text(v, "name").or_else(|| some_text(v, "title"))?.trim().to_owned();
+        let name = some_text(v, "name")
+            .or_else(|| some_text(v, "title"))?
+            .trim()
+            .to_owned();
         let nested = v.get("artists").and_then(Value::as_array);
-        let mappings = || v.get("provider_mappings").and_then(Value::as_array).into_iter().flatten();
-        let best = mappings().filter_map(|m| quality(m.get("audio_format")?)).max_by_key(|(rank, _)| *rank);
+        let mappings = || {
+            v.get("provider_mappings")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+        };
+        let best = mappings()
+            .filter_map(|m| quality(m.get("audio_format")?))
+            .max_by_key(|(rank, _)| *rank);
         let count = |key| v.get(key).and_then(Value::as_i64).filter(|n| *n > 0);
         Some(Self {
             uri: text(v, "uri"),
@@ -188,20 +230,35 @@ impl Item {
             provider: text(v, "provider"),
             name,
             version: text(v, "version"),
-            kind: MediaType::parse(v.get("media_type").and_then(Value::as_str).unwrap_or_default()),
-            artists: nested.into_iter().flatten().filter_map(Self::parse).collect(),
+            kind: MediaType::parse(
+                v.get("media_type")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default(),
+            ),
+            artists: nested
+                .into_iter()
+                .flatten()
+                .filter_map(Self::parse)
+                .collect(),
             album: v.get("album").and_then(Self::parse).map(Box::new),
             seconds: number(v, "duration").filter(|s| *s > 0.0),
             year: v.get("year").and_then(Value::as_i64).filter(|y| *y > 0),
             favorite: flag(v, "favorite"),
             available: v.get("available").and_then(Value::as_bool).unwrap_or(true),
-            playable: v.get("is_playable").and_then(Value::as_bool).unwrap_or(true),
+            playable: v
+                .get("is_playable")
+                .and_then(Value::as_bool)
+                .unwrap_or(true),
             editable: flag(v, "is_editable"),
             path: some_text(v, "path"),
             position: v.get("position").and_then(Value::as_i64),
-            resume_seconds: number(v, "resume_position_ms").filter(|p| *p > 0.0).map(|p| p / 1000.0),
+            resume_seconds: number(v, "resume_position_ms")
+                .filter(|p| *p > 0.0)
+                .map(|p| p / 1000.0),
             fully_played: flag(v, "fully_played"),
-            sources: mappings().filter_map(|m| some_text(m, "provider_instance")).collect(),
+            sources: mappings()
+                .filter_map(|m| some_text(m, "provider_instance"))
+                .collect(),
             quality: best.map(|(_, words)| words),
             track_number: count("track_number"),
             disc_number: count("disc_number"),
@@ -209,7 +266,11 @@ impl Item {
     }
 
     pub fn parse_list(v: &Value) -> Vec<Self> {
-        v.as_array().into_iter().flatten().filter_map(Self::parse).collect()
+        v.as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Self::parse)
+            .collect()
     }
 
     /// Whether it's in the user's library, where it has a number of its own.
@@ -219,7 +280,9 @@ impl Item {
 
     /// Whether it's a playlist of Music Assistant's own, not one a music service has.
     pub fn is_own_playlist(&self) -> bool {
-        self.kind == MediaType::Playlist && self.in_library() && self.sources.iter().any(|s| s.starts_with("builtin"))
+        self.kind == MediaType::Playlist
+            && self.in_library()
+            && self.sources.iter().any(|s| s.starts_with("builtin"))
     }
 
     /// Whether the server keeps how far it was played, and can play it faster or slower.
@@ -228,11 +291,19 @@ impl Item {
     }
 
     pub fn title(&self) -> String {
-        if self.version.is_empty() { self.name.clone() } else { format!("{} ({})", self.name, self.version) }
+        if self.version.is_empty() {
+            self.name.clone()
+        } else {
+            format!("{} ({})", self.name, self.version)
+        }
     }
 
     pub fn artist_names(&self) -> String {
-        self.artists.iter().map(|a| a.name.as_str()).collect::<Vec<_>>().join(", ")
+        self.artists
+            .iter()
+            .map(|a| a.name.as_str())
+            .collect::<Vec<_>>()
+            .join(", ")
     }
 
     /// "track 3", or "disc 2 track 3" from the second disc on.
@@ -282,7 +353,9 @@ pub struct Position {
 impl Position {
     pub fn seconds(&self, state: PlayState) -> f64 {
         match self.at {
-            Some(at) if state == PlayState::Playing => self.seconds + (now() - at).max(0.0) * self.speed,
+            Some(at) if state == PlayState::Playing => {
+                self.seconds + (now() - at).max(0.0) * self.speed
+            }
             _ => self.seconds,
         }
         .max(0.0)
@@ -293,7 +366,11 @@ impl Position {
     }
 
     pub fn jump(seconds: f64) -> Self {
-        Self { seconds, at: Some(now()), speed: 1.0 }
+        Self {
+            seconds,
+            at: Some(now()),
+            speed: 1.0,
+        }
     }
 }
 
@@ -332,19 +409,29 @@ pub struct Player {
 
 impl Player {
     pub fn parse(v: &Value) -> Option<Self> {
-        let media = v.get("current_media").filter(|m| m.is_object()).unwrap_or(&Value::Null);
+        let media = v
+            .get("current_media")
+            .filter(|m| m.is_object())
+            .unwrap_or(&Value::Null);
         let id = some_text(v, "player_id")?;
         // Newer servers list every connection; older ones only those it can play through.
         let ids = |list: &str, id: &'static str| {
-            let entries = v.get(list).and_then(Value::as_array).cloned().unwrap_or_default();
+            let entries = v
+                .get(list)
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
             entries.into_iter().filter_map(move |p| some_text(&p, id))
         };
         let from_media = number(media, "elapsed_time");
         let source = if from_media.is_some() { media } else { v };
         Some(Self {
-            name: some_text(v, "name").or_else(|| some_text(v, "display_name")).unwrap_or_else(|| id.clone()),
+            name: some_text(v, "name")
+                .or_else(|| some_text(v, "display_name"))
+                .unwrap_or_else(|| id.clone()),
             id,
-            available: flag(v, "available") && v.get("enabled").and_then(Value::as_bool).unwrap_or(true),
+            available: flag(v, "available")
+                && v.get("enabled").and_then(Value::as_bool).unwrap_or(true),
             hidden: flag(v, "hide_in_ui"),
             is_permanent_group: some_text(v, "type").is_some_and(|t| t == "group"),
             state: PlayState::parse(v, "playback_state"),
@@ -370,7 +457,9 @@ impl Player {
             },
             needs_setup: flag(v, "needs_setup"),
             sleep_at: number(v, "sleep_timer_expires_at"),
-            protocols: ids("protocols", "protocol_id").chain(ids("output_protocols", "output_protocol_id")).collect(),
+            protocols: ids("protocols", "protocol_id")
+                .chain(ids("output_protocols", "output_protocol_id"))
+                .collect(),
         })
     }
 
@@ -381,7 +470,11 @@ impl Player {
 
     /// The volume a user means: the group's, when it leads one.
     pub fn shown_volume(&self) -> Option<u8> {
-        if self.is_group() { self.group_volume.or(self.volume) } else { self.volume }
+        if self.is_group() {
+            self.group_volume.or(self.volume)
+        } else {
+            self.volume
+        }
     }
 
     /// "Title by Artist", if something is loaded.
@@ -453,14 +546,23 @@ impl Queue {
                 _ => Repeat::Off,
             },
             autoplay: flag(v, "autoplay_enabled") || flag(v, "dont_stop_the_music_enabled"),
-            current_index: v.get("current_index").and_then(Value::as_u64).map(|i| i as usize),
+            current_index: v
+                .get("current_index")
+                .and_then(Value::as_u64)
+                .map(|i| i as usize),
             current_item_id: current.and_then(|c| some_text(c, "queue_item_id")),
-            current: current.and_then(|c| c.get("media_item")).and_then(Item::parse),
-            seconds: current.and_then(|c| number(c, "duration")).filter(|s| *s > 0.0),
+            current: current
+                .and_then(|c| c.get("media_item"))
+                .and_then(Item::parse),
+            seconds: current
+                .and_then(|c| number(c, "duration"))
+                .filter(|s| *s > 0.0),
             position: Position {
                 seconds: number(v, "elapsed_time").unwrap_or(0.0),
                 at: number(v, "elapsed_time_last_updated"),
-                speed: number(v, "playback_speed").filter(|s| *s > 0.0).unwrap_or(1.0),
+                speed: number(v, "playback_speed")
+                    .filter(|s| *s > 0.0)
+                    .unwrap_or(1.0),
             },
             state: PlayState::parse(v, "state"),
         })
@@ -468,7 +570,10 @@ impl Queue {
 
     /// Takes a `queue_time_updated` event: the position alone.
     pub fn set_elapsed(&mut self, seconds: f64) {
-        self.position = Position { speed: self.position.speed, ..Position::jump(seconds) };
+        self.position = Position {
+            speed: self.position.speed,
+            ..Position::jump(seconds)
+        };
     }
 }
 
@@ -529,13 +634,20 @@ mod tests {
         assert_eq!(player.shown_volume(), Some(45));
         assert_eq!(player.now_playing().as_deref(), Some("T by A"));
         assert_eq!(player.position.seconds(player.state), 5.0);
-        let alone = Player { members: vec!["a".into()], ..player };
+        let alone = Player {
+            members: vec!["a".into()],
+            ..player
+        };
         assert_eq!(alone.shown_volume(), Some(20));
     }
 
     #[test]
     fn the_position_moves_only_while_playing() {
-        let position = Position { seconds: 10.0, at: Some(now() - 5.0), speed: 2.0 };
+        let position = Position {
+            seconds: 10.0,
+            at: Some(now() - 5.0),
+            speed: 2.0,
+        };
         assert!((position.seconds(PlayState::Playing) - 20.0).abs() < 0.5);
         assert_eq!(position.seconds(PlayState::Paused), 10.0);
     }

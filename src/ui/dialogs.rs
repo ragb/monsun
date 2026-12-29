@@ -10,7 +10,10 @@ use wxdragon::prelude::*;
 fn shown<T>(parent: &dyn WxWidget, show: impl FnOnce() -> T) -> T {
     let answer = show();
     // The name wxWidgets gives every dialog.
-    if let Some(left) = parent.find_window_by_name("dialog").filter(|d| !d.is_shown()) {
+    if let Some(left) = parent
+        .find_window_by_name("dialog")
+        .filter(|d| !d.is_shown())
+    {
         left.destroy();
     }
     answer
@@ -27,10 +30,15 @@ pub fn message(parent: &dyn WxWidget, text: impl Display, title: &str) {
     let padding = wx_utils::dialog_padding(&dialog);
     let sizer = BoxSizer::builder(Orientation::Vertical).build();
     // An ampersand in a name is not an access key.
-    let label = StaticText::builder(&dialog).with_label(&text.to_string().replace('&', "&&")).build();
+    let label = StaticText::builder(&dialog)
+        .with_label(&text.to_string().replace('&', "&&"))
+        .build();
     label.wrap(dialog.from_dip_int(460));
     sizer.add(&label, 1, SizerFlag::Expand | SizerFlag::All, padding * 2);
-    let ok = Button::builder(&dialog).with_id(ID_OK).with_label("OK").build();
+    let ok = Button::builder(&dialog)
+        .with_id(ID_OK)
+        .with_label("OK")
+        .build();
     ok.set_default();
     wx_utils::add_single_button_footer(sizer, ok);
     dialog.set_affirmative_id(ID_OK);
@@ -43,7 +51,9 @@ pub fn message(parent: &dyn WxWidget, text: impl Display, title: &str) {
 }
 
 pub fn number(frame: &Frame, title: &str, label: &str, max: i32, initial: i32) -> Option<i32> {
-    shown(frame, || wx_utils::prompt_number(frame, title, label, "OK", 0, max, initial))
+    shown(frame, || {
+        wx_utils::prompt_number(frame, title, label, "OK", 0, max, initial)
+    })
 }
 
 /// `parent` must not have the name dialogs have, or it'd be taken for what's left over.
@@ -56,8 +66,8 @@ mod open {
     use windows_sys::Win32::Foundation::{HWND, LPARAM};
     use windows_sys::Win32::System::Threading::GetCurrentThreadId;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        EnumThreadWindows, GW_OWNER, GWL_STYLE, GetWindow, GetWindowLongW, IsWindowVisible, PostMessageW,
-        WM_CLOSE, WS_CAPTION,
+        EnumThreadWindows, GW_OWNER, GWL_STYLE, GetWindow, GetWindowLongW, IsWindowVisible,
+        PostMessageW, WM_CLOSE, WS_CAPTION,
     };
 
     /// The dialogs on screen, or hidden with the window: windows with a title bar that belong to another.
@@ -66,7 +76,8 @@ mod open {
             // SAFETY: `found` is the vector below, which outlives the enumeration.
             unsafe {
                 let titled = GetWindowLongW(window, GWL_STYLE) as u32 & WS_CAPTION == WS_CAPTION;
-                if titled && IsWindowVisible(window) != 0 && !GetWindow(window, GW_OWNER).is_null() {
+                if titled && IsWindowVisible(window) != 0 && !GetWindow(window, GW_OWNER).is_null()
+                {
                     (*(found as *mut Vec<HWND>)).push(window);
                 }
             }
@@ -74,7 +85,13 @@ mod open {
         }
         let mut found: Vec<HWND> = Vec::new();
         // SAFETY: the callback only runs during the call.
-        unsafe { EnumThreadWindows(GetCurrentThreadId(), Some(collect), &raw mut found as LPARAM) };
+        unsafe {
+            EnumThreadWindows(
+                GetCurrentThreadId(),
+                Some(collect),
+                &raw mut found as LPARAM,
+            )
+        };
         found
     }
 

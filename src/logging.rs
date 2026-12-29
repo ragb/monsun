@@ -17,7 +17,8 @@ pub fn init() -> Result<WorkerGuard> {
         .build(&dir)
         .context("creating the log file")?;
     let (writer, guard) = tracing_appender::non_blocking(appender);
-    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("warn,monsun=info,sendspin=info"));
+    let filter = EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| EnvFilter::new("warn,monsun=info,sendspin=info"));
     let stderr = cfg!(debug_assertions).then(|| fmt::layer().with_writer(std::io::stderr));
     // The subscriber also takes over the `log` crate, which the Sendspin library uses.
     tracing_subscriber::registry()

@@ -16,15 +16,18 @@
 #   --version V   defaults to Cargo.toml's
 #   --exe PATH    the program, once per architecture; defaults to the release build in Cargo's target folder
 #   --out DIR     where the files go (default dist)
-#   --sign ID     a Developer ID to sign with; without it the app is signed ad hoc, and
-#                 the first start needs right-click > Open (or System Settings > Privacy & Security)
+#   --sign ID     the identity to sign with, by name or hash. By default, the first
+#                 "Developer ID Application" in the keychain, or else the first "Apple Development",
+#                 so that every build is the same app to macOS: the keychain doesn't ask again
+#                 after each one. Without either, or with --sign -, the app is signed ad hoc.
+#                 Only a Developer ID build opens on other Macs without right-click > Open.
 set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 version=""
 exes=()
 out="dist"
-identity="-"
+identity=""
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -49,6 +52,14 @@ done
 if ! [[ "$version" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+) ]]; then
     echo "Version '$version' does not start with X.Y.Z." >&2
     exit 1
+fi
+if [ -z "$identity" ]; then
+    identities="$(security find-identity -v -p codesigning 2>/dev/null || true)"
+    for kind in "Developer ID Application" "Apple Development"; do
+        identity="$(awk -v kind="\"$kind" 'index($0, kind) { print $2; exit }' <<<"$identities")"
+        [ -n "$identity" ] && break
+    done
+    [ -n "$identity" ] || identity="-"
 fi
 # The bundle version wants numbers only: 0.2.0-rc1 gives 0.2.0.
 bundle_version="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}"
@@ -96,11 +107,17 @@ cat > "$app/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 plutil -lint "$app/Contents/Info.plist" >/dev/null
-if [ "$identity" = "-" ]; then
-    codesign --force --sign - "$app"
-else
+# A Developer ID build is for others: hardened and timestamped, as notarizing wants.
+if [ "$identity" != "-" ] && security find-identity -v -p codesigning | grep -q "$identity.*\"Developer ID Application"; then
+    distribution=1
     codesign --force --options runtime --timestamp --sign "$identity" "$app"
+else
+    distribution=""
+    codesign --force --sign "$identity" "$app"
 fi
+signer="$(codesign -dvv "$app" 2>&1 || true)"
+signer="$(awk -F= '/^Authority=/ { print $2; exit }' <<<"$signer")"
+echo "Signed with: ${signer:-ad hoc}"
 codesign --verify --strict "$app"
 
 # The disk image: the app beside a link to Applications, to drag it into.
@@ -113,7 +130,7 @@ ln -s /Applications "$stage/Applications"
 dmg="$out/monsun-$version-macos-$arch.dmg"
 rm -f "$dmg"
 hdiutil create -quiet -volname "Monsun $version" -srcfolder "$stage" -fs HFS+ -format UDZO "$dmg"
-[ "$identity" = "-" ] || codesign --force --timestamp --sign "$identity" "$dmg"
+[ -z "$distribution" ] || codesign --force --timestamp --sign "$identity" "$dmg"
 
 # Checksums, in the format sha256sum -c reads.
 (cd "$out" && shasum -a 256 "$(basename "$dmg")" > SHA256SUMS)

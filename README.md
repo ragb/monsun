@@ -162,7 +162,9 @@ cargo build --release
 installer/package-macos.sh
 ```
 
-`installer/package-macos.sh --help` tells how to make one app for both Intel and Apple silicon, and
-how to sign it with a Developer ID. The installer or disk image goes to `dist`. `cargo test` runs the unit tests; `tests/server.rs` also runs
+The app is signed with the first Developer ID Application, or else Apple Development, identity in
+your keychain, so that macOS takes each new build for the same app and doesn't ask again to let it
+read the saved sign-in. Without one it is signed ad hoc. `installer/package-macos.sh --help` tells
+how to choose the identity and how to make one app for both Intel and Apple silicon. The installer or disk image goes to `dist`. `cargo test` runs the unit tests; `tests/server.rs` also runs
 against a real server when `MONSUN_TEST_SERVER`, `MONSUN_TEST_USER` and `MONSUN_TEST_PASSWORD`
 are set. Use a throwaway one: the test plays its music.

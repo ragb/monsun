@@ -20,7 +20,9 @@ fn launcher() -> Result<AutoLaunch> {
 }
 
 pub fn is_enabled() -> bool {
-    launcher().and_then(|l| Ok(l.is_enabled()?)).unwrap_or(false)
+    launcher()
+        .and_then(|l| Ok(l.is_enabled()?))
+        .unwrap_or(false)
 }
 
 pub fn set_enabled(enabled: bool) -> Result<()> {

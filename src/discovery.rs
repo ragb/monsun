@@ -19,15 +19,25 @@ pub fn find(time: Duration) -> Result<Vec<Server>, String> {
     let deadline = Instant::now() + time;
     let mut servers: Vec<Server> = Vec::new();
     while let Some(left) = deadline.checked_duration_since(Instant::now()) {
-        let Ok(event) = events.recv_timeout(left) else { break };
-        let ServiceEvent::ServiceResolved(info) = event else { continue };
-        let address = info.get_addresses_v4().into_iter().next().map(|ip| format!("http://{ip}:{}", info.get_port()));
+        let Ok(event) = events.recv_timeout(left) else {
+            break;
+        };
+        let ServiceEvent::ServiceResolved(info) = event else {
+            continue;
+        };
+        let address = info
+            .get_addresses_v4()
+            .into_iter()
+            .next()
+            .map(|ip| format!("http://{ip}:{}", info.get_port()));
         let advertised = ["internal_url", "base_url"]
             .iter()
             .filter_map(|key| info.get_property_val_str(key))
             .find(|url| url.starts_with("http://") || url.starts_with("https://"))
             .map(|url| url.trim_end_matches('/').to_owned());
-        let Some(url) = advertised.or(address) else { continue };
+        let Some(url) = advertised.or(address) else {
+            continue;
+        };
         if servers.iter().any(|s| s.url == url) {
             continue;
         }

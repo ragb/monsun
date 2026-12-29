@@ -26,13 +26,17 @@ async fn until<T>(what: &str, mut check: impl AsyncFnMut() -> Option<T>) -> T {
 #[test]
 fn sign_in_browse_and_play() {
     let var = |name: &str| std::env::var(name).ok();
-    let (Some(server), Some(user), Some(password)) =
-        (var("MONSUN_TEST_SERVER"), var("MONSUN_TEST_USER"), var("MONSUN_TEST_PASSWORD"))
-    else {
+    let (Some(server), Some(user), Some(password)) = (
+        var("MONSUN_TEST_SERVER"),
+        var("MONSUN_TEST_USER"),
+        var("MONSUN_TEST_PASSWORD"),
+    ) else {
         eprintln!("skipped: no test server");
         return;
     };
-    let _ = tracing_subscriber::fmt().with_env_filter("monsun=debug,sendspin=info").try_init();
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter("monsun=debug,sendspin=info")
+        .try_init();
     let server = api::normalize_server_url(&server).unwrap();
     let data = std::env::temp_dir().join(format!("monsun-test-{}", std::process::id()));
 
@@ -41,8 +45,14 @@ fn sign_in_browse_and_play() {
         let connection = api::connect(&server).await.unwrap();
         let providers = auth::providers(&connection.client).await.unwrap();
         assert!(providers.iter().any(|p| !p.in_browser), "{providers:?}");
-        assert!(auth::password(&connection.client, &user, "wrong").await.is_err());
-        let token = auth::password(&connection.client, &user, &password).await.unwrap();
+        assert!(
+            auth::password(&connection.client, &user, "wrong")
+                .await
+                .is_err()
+        );
+        let token = auth::password(&connection.client, &user, &password)
+            .await
+            .unwrap();
         drop(connection);
 
         // A bad token ends the session; a good one connects and brings events.
@@ -65,7 +75,12 @@ fn sign_in_browse_and_play() {
         });
         let client = loop {
             match rx.recv().await.unwrap() {
-                Update::Connected { client, server_id, user_name, .. } => {
+                Update::Connected {
+                    client,
+                    server_id,
+                    user_name,
+                    ..
+                } => {
                     assert!(!server_id.is_empty() && !user_name.is_empty());
                     break client;
                 }
@@ -78,51 +93,106 @@ fn sign_in_browse_and_play() {
         // And comes in every order offered for it, with the same rows, or filtered.
         let list = async |source: &Source| {
             let read = async |order| {
-                let listing = library::list(&client, source, &Query::sorted(order), 0, library::PAGE).await;
+                let listing =
+                    library::list(&client, source, &Query::sorted(order), 0, library::PAGE).await;
                 listing.unwrap_or_else(|e| panic!("{source:?} {order:?}: {e}"))
             };
             let usual = read(source.orders().first().copied().unwrap_or(Order::Own)).await;
             for order in source.orders() {
-                assert_eq!(read(*order).await.entries.len(), usual.entries.len(), "{source:?} {order:?}");
+                assert_eq!(
+                    read(*order).await.entries.len(),
+                    usual.entries.len(),
+                    "{source:?} {order:?}"
+                );
             }
             if source.filters() {
-                let query = Query { filter: "nothing has this".into(), ..Query::sorted(source.orders().first().copied().unwrap_or(Order::Own)) };
+                let query = Query {
+                    filter: "nothing has this".into(),
+                    ..Query::sorted(source.orders().first().copied().unwrap_or(Order::Own))
+                };
                 let left = library::list(&client, source, &query, 0, library::PAGE).await;
-                assert_eq!(left.unwrap_or_else(|e| panic!("{source:?}: {e}")).entries, [], "{source:?}");
+                assert_eq!(
+                    left.unwrap_or_else(|e| panic!("{source:?}: {e}")).entries,
+                    [],
+                    "{source:?}"
+                );
             }
             usual
         };
         let of_kind = async |kind| {
-            let listing = list(&Source::Library { kind, favorites: false }).await;
-            let items: Vec<Item> = listing.entries.iter().filter_map(Entry::item).cloned().collect();
+            let listing = list(&Source::Library {
+                kind,
+                favorites: false,
+            })
+            .await;
+            let items: Vec<Item> = listing
+                .entries
+                .iter()
+                .filter_map(Entry::item)
+                .cloned()
+                .collect();
             items
         };
         let tracks = of_kind(MediaType::Track).await;
         assert!(!tracks.is_empty(), "the test server needs music");
-        for source in [Source::Discover, Source::Favorites, Source::RecentlyPlayed, Source::InProgress, Source::Browse(None)] {
+        for source in [
+            Source::Discover,
+            Source::Favorites,
+            Source::RecentlyPlayed,
+            Source::InProgress,
+            Source::Browse(None),
+        ] {
             list(&source).await;
         }
-        for kind in [MediaType::Artist, MediaType::Album, MediaType::Playlist, MediaType::Radio, MediaType::Podcast, MediaType::Audiobook, MediaType::Genre] {
+        for kind in [
+            MediaType::Artist,
+            MediaType::Album,
+            MediaType::Playlist,
+            MediaType::Radio,
+            MediaType::Podcast,
+            MediaType::Audiobook,
+            MediaType::Genre,
+        ] {
             for item in of_kind(kind).await.into_iter().take(2) {
                 list(&Source::Inside(Box::new(item))).await;
             }
         }
         for row in list(&Source::Discover).await.entries {
-            let Entry::Link { source, .. } = row else { panic!("{row:?}") };
+            let Entry::Link { source, .. } = row else {
+                panic!("{row:?}")
+            };
             list(&source).await;
         }
         let artist = Box::new(of_kind(MediaType::Artist).await.remove(0));
-        for source in [Source::ArtistTracks(artist.clone()), Source::TopTracks(artist.clone()), Source::SimilarArtists(artist)] {
+        for source in [
+            Source::ArtistTracks(artist.clone()),
+            Source::TopTracks(artist.clone()),
+            Source::SimilarArtists(artist),
+        ] {
             list(&source).await;
         }
         let album = of_kind(MediaType::Album).await.remove(0);
-        assert!(!list(&Source::Inside(Box::new(album.clone()))).await.entries.is_empty());
+        assert!(
+            !list(&Source::Inside(Box::new(album.clone())))
+                .await
+                .entries
+                .is_empty()
+        );
         let folders = list(&Source::Browse(None)).await;
         for folder in folders.entries.iter().filter_map(Entry::item) {
             list(&Source::Browse(folder.path.clone())).await;
         }
-        let search = Source::Search { text: tracks[0].name.clone(), kind: None };
-        assert!(list(&search).await.entries.iter().any(|e| e.item().is_some_and(|i| i.name == tracks[0].name)));
+        let search = Source::Search {
+            text: tracks[0].name.clone(),
+            kind: None,
+        };
+        assert!(
+            list(&search)
+                .await
+                .entries
+                .iter()
+                .any(|e| e.item().is_some_and(|i| i.name == tracks[0].name))
+        );
 
         // This computer becomes a player.
         let status = Arc::new(Mutex::new(Vec::new()));
@@ -146,10 +216,19 @@ fn sign_in_browse_and_play() {
         let player = async || {
             let id = player::client_id(&data)?;
             let players = client.call("players/all", json!({})).await.unwrap();
-            let players: Vec<Player> = players.as_array()?.iter().filter_map(Player::parse).collect();
-            players.into_iter().find(|p| p.id == id || p.protocols.contains(&id))
+            let players: Vec<Player> = players
+                .as_array()?
+                .iter()
+                .filter_map(Player::parse)
+                .collect();
+            players
+                .into_iter()
+                .find(|p| p.id == id || p.protocols.contains(&id))
         };
-        let mine = until("the player to appear", async || player().await.filter(|p| p.available)).await;
+        let mine = until("the player to appear", async || {
+            player().await.filter(|p| p.available)
+        })
+        .await;
         assert_eq!(mine.name, "Monsun test");
         assert_eq!(mine.volume, Some(40));
         assert!(!mine.hidden && !mine.needs_setup, "{mine:?}");
@@ -158,31 +237,102 @@ fn sign_in_browse_and_play() {
         let play = json!({ "queue_id": mine.id, "media": album.uri, "option": "replace" });
         client.call("player_queues/play_media", play).await.unwrap();
         until("the music", async || {
-            status.lock().unwrap().iter().any(|s| matches!(s, Status::Playing(_))).then_some(())
+            status
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|s| matches!(s, Status::Playing(_)))
+                .then_some(())
         })
         .await;
-        let playing = until("the state", async || player().await.filter(|p| p.state == PlayState::Playing && p.title.is_some())).await;
-        eprintln!("playing {:?}, {:?}", playing.now_playing(), status.lock().unwrap());
-        let queue = client.call("player_queues/get_active_queue", json!({ "player_id": mine.id })).await.unwrap();
+        let playing = until("the state", async || {
+            player()
+                .await
+                .filter(|p| p.state == PlayState::Playing && p.title.is_some())
+        })
+        .await;
+        eprintln!(
+            "playing {:?}, {:?}",
+            playing.now_playing(),
+            status.lock().unwrap()
+        );
+        let queue = client
+            .call(
+                "player_queues/get_active_queue",
+                json!({ "player_id": mine.id }),
+            )
+            .await
+            .unwrap();
         let queue = Queue::parse(&queue).unwrap();
         assert!(queue.count >= 2 && queue.current.is_some(), "{queue:?}");
-        let items = client.call("player_queues/items", json!({ "queue_id": queue.id, "limit": 10, "offset": 0 })).await.unwrap();
-        assert_eq!(items.as_array().unwrap().iter().filter_map(QueueItem::parse).count(), queue.count);
+        let items = client
+            .call(
+                "player_queues/items",
+                json!({ "queue_id": queue.id, "limit": 10, "offset": 0 }),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            items
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(QueueItem::parse)
+                .count(),
+            queue.count
+        );
 
-        client.call("players/cmd/volume_set", json!({ "player_id": mine.id, "volume_level": 25 })).await.unwrap();
-        until("the volume", async || volumes.lock().unwrap().contains(&25).then_some(())).await;
-        client.call("players/cmd/next", json!({ "player_id": mine.id })).await.unwrap();
-        until("the next track", async || player().await.filter(|p| p.title.is_some() && p.title != playing.title)).await;
-        client.call("players/cmd/seek", json!({ "player_id": mine.id, "position": 30 })).await.unwrap();
-        until("the seek", async || player().await.filter(|p| p.position.seconds(p.state) >= 29.0)).await;
-        client.call("players/cmd/stop", json!({ "player_id": mine.id })).await.unwrap();
-        until("silence", async || (status.lock().unwrap().last() == Some(&Status::Ready)).then_some(())).await;
+        client
+            .call(
+                "players/cmd/volume_set",
+                json!({ "player_id": mine.id, "volume_level": 25 }),
+            )
+            .await
+            .unwrap();
+        until("the volume", async || {
+            volumes.lock().unwrap().contains(&25).then_some(())
+        })
+        .await;
+        client
+            .call("players/cmd/next", json!({ "player_id": mine.id }))
+            .await
+            .unwrap();
+        until("the next track", async || {
+            player()
+                .await
+                .filter(|p| p.title.is_some() && p.title != playing.title)
+        })
+        .await;
+        client
+            .call(
+                "players/cmd/seek",
+                json!({ "player_id": mine.id, "position": 30 }),
+            )
+            .await
+            .unwrap();
+        until("the seek", async || {
+            player()
+                .await
+                .filter(|p| p.position.seconds(p.state) >= 29.0)
+        })
+        .await;
+        client
+            .call("players/cmd/stop", json!({ "player_id": mine.id }))
+            .await
+            .unwrap();
+        until("silence", async || {
+            (status.lock().unwrap().last() == Some(&Status::Ready)).then_some(())
+        })
+        .await;
         assert!(events.lock().unwrap().iter().any(|n| n == "queue_updated"));
 
         // Leaving takes the player off the server.
         local.stop();
         assert_eq!(status.lock().unwrap().last(), Some(&Status::Stopped));
-        until("the player to go", async || player().await.is_none_or(|p| !p.available).then_some(())).await;
+        until("the player to go", async || {
+            player().await.is_none_or(|p| !p.available).then_some(())
+        })
+        .await;
     });
     let _ = std::fs::remove_dir_all(data);
 }

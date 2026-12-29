@@ -35,7 +35,10 @@ impl NowPlaying {
             .with_style(ButtonStyle::Left)
             .build();
         button.set_tooltip("Opens the player's controls");
-        Self { button, text: RefCell::default() }
+        Self {
+            button,
+            text: RefCell::default(),
+        }
     }
 
     fn show(&self, text: String, volume: &str) {
@@ -95,7 +98,12 @@ impl Bar {
         let row = || BoxSizer::builder(Orientation::Horizontal).build();
         let label = |row: &BoxSizer, text: &str| {
             let label = StaticText::builder(dialog).with_label(text).build();
-            row.add(&label, 0, SizerFlag::AlignCenterVertical | SizerFlag::Right, gap);
+            row.add(
+                &label,
+                0,
+                SizerFlag::AlignCenterVertical | SizerFlag::Right,
+                gap,
+            );
         };
 
         let first = row();
@@ -113,7 +121,12 @@ impl Bar {
         let buttons = row();
         let button = |text: &str| {
             let button = Button::builder(dialog).with_label(text).build();
-            buttons.add(&button, 0, SizerFlag::AlignCenterVertical | SizerFlag::Right, gap);
+            buttons.add(
+                &button,
+                0,
+                SizerFlag::AlignCenterVertical | SizerFlag::Right,
+                gap,
+            );
             button
         };
         let previous = button("Pre&vious");
@@ -139,7 +152,12 @@ impl Bar {
         let options = row();
         let check = |text: &str| {
             let check = CheckBox::builder(dialog).with_label(text).build();
-            options.add(&check, 0, SizerFlag::AlignCenterVertical | SizerFlag::Right, gap * 2);
+            options.add(
+                &check,
+                0,
+                SizerFlag::AlignCenterVertical | SizerFlag::Right,
+                gap * 2,
+            );
             check
         };
         let mute = check("&Mute");
@@ -197,7 +215,9 @@ impl Bar {
         let weak = Rc::downgrade(app);
         let this = Rc::downgrade(bar);
         bar.player.on_selection_changed(move |_| {
-            let (Some(app), Some(bar)) = (weak.upgrade(), this.upgrade()) else { return };
+            let (Some(app), Some(bar)) = (weak.upgrade(), this.upgrade()) else {
+                return;
+            };
             let chosen = bar.player.get_selection().map(|i| i as usize);
             let chosen = chosen.and_then(|i| bar.rows.borrow().get(i).map(|(id, _)| id.clone()));
             if let Some(chosen) = chosen {
@@ -205,9 +225,11 @@ impl Bar {
             }
         });
         let weak = Rc::downgrade(app);
-        bar.mute.on_toggled(move |_| with(&weak, |app| app.command(id::MUTE)));
+        bar.mute
+            .on_toggled(move |_| with(&weak, |app| app.command(id::MUTE)));
         let weak = Rc::downgrade(app);
-        bar.shuffle.on_toggled(move |_| with(&weak, |app| app.command(id::SHUFFLE)));
+        bar.shuffle
+            .on_toggled(move |_| with(&weak, |app| app.command(id::SHUFFLE)));
         let weak = Rc::downgrade(app);
         let repeat = bar.repeat;
         bar.repeat.on_selection_changed(move |_| {
@@ -255,25 +277,27 @@ fn with(app: &Weak<App>, act: impl FnOnce(&Rc<App>)) {
 fn command_of(key: &wxdragon::event::KeyboardEvent) -> Option<Id> {
     let code = key.get_key_code()?;
     let letter = u32::try_from(code).ok().and_then(char::from_u32);
-    Some(match (code, key.control_down(), key.shift_down(), key.alt_down()) {
-        (WXK_F8, false, false, false) => id::PLAY_PAUSE,
-        (WXK_F8, false, true, false) => id::STOP,
-        (WXK_F7, false, false, false) => id::PREVIOUS,
-        (WXK_F9, false, false, false) => id::NEXT,
-        (WXK_F7, false, true, false) => id::REWIND,
-        (WXK_F9, false, true, false) => id::FORWARD,
-        (WXK_UP, true, false, false) => id::VOLUME_UP,
-        (WXK_DOWN, true, false, false) => id::VOLUME_DOWN,
-        (_, true, false, false) => match letter? {
-            'M' => id::MUTE,
-            'T' => id::WHATS_PLAYING,
-            'P' => id::NEXT_PLAYER,
-            'H' => id::SHUFFLE,
+    Some(
+        match (code, key.control_down(), key.shift_down(), key.alt_down()) {
+            (WXK_F8, false, false, false) => id::PLAY_PAUSE,
+            (WXK_F8, false, true, false) => id::STOP,
+            (WXK_F7, false, false, false) => id::PREVIOUS,
+            (WXK_F9, false, false, false) => id::NEXT,
+            (WXK_F7, false, true, false) => id::REWIND,
+            (WXK_F9, false, true, false) => id::FORWARD,
+            (WXK_UP, true, false, false) => id::VOLUME_UP,
+            (WXK_DOWN, true, false, false) => id::VOLUME_DOWN,
+            (_, true, false, false) => match letter? {
+                'M' => id::MUTE,
+                'T' => id::WHATS_PLAYING,
+                'P' => id::NEXT_PLAYER,
+                'H' => id::SHUFFLE,
+                _ => return None,
+            },
+            (_, true, true, false) if letter? == 'D' => id::FAVORITE_PLAYING,
             _ => return None,
         },
-        (_, true, true, false) if letter? == 'D' => id::FAVORITE_PLAYING,
-        _ => return None,
-    })
+    )
 }
 
 impl App {
@@ -285,7 +309,10 @@ impl App {
         let dialog = Dialog::builder(&self.frame, "Player controls").build();
         let (bar, sizer) = Bar::new(&dialog);
         let bar = Rc::new(bar);
-        let close = Button::builder(&dialog).with_id(ID_CANCEL).with_label("&Close").build();
+        let close = Button::builder(&dialog)
+            .with_id(ID_CANCEL)
+            .with_label("&Close")
+            .build();
         wx_utils::add_single_button_footer(sizer, close);
         dialog.set_escape_id(ID_CANCEL);
         bar.bind(self);
@@ -295,7 +322,9 @@ impl App {
         dialog.centre();
         let weak = Rc::downgrade(self);
         dialog.on_char_hook(move |event| {
-            let WindowEventData::Keyboard(key) = &event else { return };
+            let WindowEventData::Keyboard(key) = &event else {
+                return;
+            };
             let command = command_of(key);
             event.skip(command.is_none());
             if let Some(command) = command {
@@ -325,12 +354,18 @@ impl App {
 
     /// Brings the button up to date with what's playing.
     pub fn refresh_now(&self) {
-        let Some(player) = self.selected() else { return self.now.show(self.now_playing_text(), "") };
+        let Some(player) = self.selected() else {
+            return self.now.show(self.now_playing_text(), "");
+        };
         let live = self.live.borrow();
         let leader = live.leader(&player);
         let text = match leader.now_playing() {
             Some(text) => {
-                let word = if leader.state == PlayState::Playing { "playing" } else { leader.state.word() };
+                let word = if leader.state == PlayState::Playing {
+                    "playing"
+                } else {
+                    leader.state.word()
+                };
                 format!("{text}, {word} on {}", player.name)
             }
             None => format!("Nothing playing on {}", player.name),
@@ -347,13 +382,18 @@ impl App {
     /// Brings the controls up to date. Only what changed is touched, since screen readers
     /// speak up when the control they're on changes.
     pub fn refresh_bar(&self) {
-        let Some(bar) = self.bar.borrow().clone() else { return };
+        let Some(bar) = self.bar.borrow().clone() else {
+            return;
+        };
         let live = self.live.borrow();
         let selected = self.selected();
         let here = self.here_id();
 
-        let rows: Vec<(String, String)> =
-            live.shown(here.as_deref()).into_iter().map(|p| (p.id.clone(), p.name.clone())).collect();
+        let rows: Vec<(String, String)> = live
+            .shown(here.as_deref())
+            .into_iter()
+            .map(|p| (p.id.clone(), p.name.clone()))
+            .collect();
         if *bar.rows.borrow() != rows {
             bar.player.clear();
             for (_, name) in &rows {
@@ -361,7 +401,9 @@ impl App {
             }
             *bar.rows.borrow_mut() = rows;
         }
-        let row = selected.as_ref().and_then(|s| bar.rows.borrow().iter().position(|(id, _)| *id == s.id));
+        let row = selected
+            .as_ref()
+            .and_then(|s| bar.rows.borrow().iter().position(|(id, _)| *id == s.id));
         if let Some(row) = row
             && bar.player.get_selection() != Some(row as u32)
         {
@@ -372,7 +414,9 @@ impl App {
         if bar.now_playing.get_value() != text {
             bar.now_playing.change_value(&text);
         }
-        let playing = selected.as_ref().is_some_and(|p| p.state == PlayState::Playing);
+        let playing = selected
+            .as_ref()
+            .is_some_and(|p| p.state == PlayState::Playing);
         let action = if playing { "&Pause" } else { "&Play" };
         if bar.play.get_label() != action {
             bar.play.set_label(action);
@@ -382,7 +426,9 @@ impl App {
             bar.mute.set_value(muted);
         }
         let held = bar.volume_moved.get().is_some_and(|at| at.elapsed() < HOLD);
-        let volume = selected.as_ref().and_then(crate::model::Player::shown_volume);
+        let volume = selected
+            .as_ref()
+            .and_then(crate::model::Player::shown_volume);
         if let Some(volume) = volume
             && !held
             && !bar.volume.is_editing()
@@ -406,8 +452,12 @@ impl App {
 
     /// Ticks the menu items that are on.
     pub fn refresh_menu(&self) {
-        let Some(menu) = self.frame.get_menu_bar() else { return };
-        let queue = self.queue_id().and_then(|q| self.live.borrow().queues.get(&q).cloned());
+        let Some(menu) = self.frame.get_menu_bar() else {
+            return;
+        };
+        let queue = self
+            .queue_id()
+            .and_then(|q| self.live.borrow().queues.get(&q).cloned());
         menu.check_item(id::SHUFFLE, queue.as_ref().is_some_and(|q| q.shuffle));
         menu.check_item(
             match queue.as_ref().map(|q| q.repeat).unwrap_or_default() {
@@ -421,13 +471,21 @@ impl App {
         let config = self.config.borrow();
         menu.check_item(id::HIDE_PLAYED, config.hide_played);
         self.player_items(self.player_meant().as_ref()).show(&menu);
-        commands::show_account(&menu, self.account.borrow().as_ref().map(|_| config.user_name.as_str()));
+        commands::show_account(
+            &menu,
+            self.account
+                .borrow()
+                .as_ref()
+                .map(|_| config.user_name.as_str()),
+        );
     }
 
     /// Moves the position slider along. Left alone while the user is on it, or a screen
     /// reader would read every second out.
     pub fn refresh_position(&self) {
-        let Some(bar) = self.bar.borrow().clone() else { return };
+        let Some(bar) = self.bar.borrow().clone() else {
+            return;
+        };
         if has_focus(&bar.position) || bar.position.is_editing() {
             return;
         }
@@ -451,9 +509,10 @@ impl App {
         let live = self.live.borrow();
         let leader = live.leader(&player);
         Some(match live.queue_of(&player) {
-            Some(queue) if queue.current_item_id.is_some() => {
-                (queue.position.seconds(queue.state), queue.seconds.or(leader.seconds))
-            }
+            Some(queue) if queue.current_item_id.is_some() => (
+                queue.position.seconds(queue.state),
+                queue.seconds.or(leader.seconds),
+            ),
             _ => (leader.position.seconds(leader.state), leader.seconds),
         })
     }
@@ -461,7 +520,12 @@ impl App {
     /// "Song by Artist, from Album", for the selected player.
     pub fn now_playing_text(&self) -> String {
         let Some(player) = self.selected() else {
-            return if self.is_connected() { "No players" } else { "Not connected" }.into();
+            return if self.is_connected() {
+                "No players"
+            } else {
+                "Not connected"
+            }
+            .into();
         };
         describe_playing(&self.live.borrow(), &player)
     }
@@ -470,7 +534,9 @@ impl App {
 /// What `player` plays, in full.
 pub fn describe_playing(live: &super::live::Live, player: &crate::model::Player) -> String {
     let leader = live.leader(player);
-    let Some(mut text) = leader.now_playing() else { return "Nothing".into() };
+    let Some(mut text) = leader.now_playing() else {
+        return "Nothing".into();
+    };
     if let Some(album) = leader.album.as_ref().filter(|a| !a.is_empty()) {
         text = format!("{text}, from {album}");
     }

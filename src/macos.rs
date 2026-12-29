@@ -26,9 +26,15 @@ pub fn is_active() -> bool {
 /// [`get_handle`]: wxdragon::window::WxWidget::get_handle
 pub fn has_focus_within(handle: *mut c_void) -> bool {
     // SAFETY: wxWidgets' handle of a window on macOS is its NSView, alive as long as the widget.
-    let Some(view) = (unsafe { handle.cast::<NSView>().as_ref() }) else { return false };
-    let Some(responder) = view.window().and_then(|w| w.firstResponder()) else { return false };
-    responder.downcast_ref::<NSView>().is_some_and(|focus| focus.isDescendantOf(view))
+    let Some(view) = (unsafe { handle.cast::<NSView>().as_ref() }) else {
+        return false;
+    };
+    let Some(responder) = view.window().and_then(|w| w.firstResponder()) else {
+        return false;
+    };
+    responder
+        .downcast_ref::<NSView>()
+        .is_some_and(|focus| focus.isDescendantOf(view))
 }
 
 /// The dialogs on screen: wxWidgets makes them as panels with a title bar.
@@ -37,7 +43,9 @@ fn dialogs() -> Vec<Retained<NSWindow>> {
     app.windows()
         .into_iter()
         .filter(|w| {
-            w.isVisible() && w.styleMask().contains(NSWindowStyleMask::Titled) && w.downcast_ref::<NSPanel>().is_some()
+            w.isVisible()
+                && w.styleMask().contains(NSWindowStyleMask::Titled)
+                && w.downcast_ref::<NSPanel>().is_some()
         })
         .collect()
 }
@@ -52,7 +60,9 @@ pub fn close_dialogs() -> bool {
     for window in &open {
         // What the close button does, which goes to wxWidgets as a request to close; unlike
         // `performClose:`, it works on dialogs without a close button too.
-        let Some(delegate) = window.delegate() else { continue };
+        let Some(delegate) = window.delegate() else {
+            continue;
+        };
         let delegate: &ProtocolObject<_> = &delegate;
         let delegate: &AnyObject = delegate.as_ref();
         // SAFETY: an NSWindowDelegate method, sent only when the delegate has it.

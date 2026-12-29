@@ -37,7 +37,11 @@ const COMMON: [(Act, &str, &str); 9] = [
     (Act::VolumeDown, "volume_down", "Volume down"),
     (Act::Mute, "mute", "Mute or unmute"),
     (Act::WhatsPlaying, "whats_playing", "Say what's playing"),
-    (Act::FavoritePlaying, "favorite_playing", "Add what's playing to favorites"),
+    (
+        Act::FavoritePlaying,
+        "favorite_playing",
+        "Add what's playing to favorites",
+    ),
 ];
 
 fn actions(target: Target) -> Vec<(Act, &'static str, &'static str)> {
@@ -49,7 +53,10 @@ fn actions(target: Target) -> Vec<(Act, &'static str, &'static str)> {
 }
 
 fn name(hotkey: Hotkey) -> String {
-    let id = actions(hotkey.0).into_iter().find(|(act, ..)| *act == hotkey.1).map_or("", |(_, id, _)| id);
+    let id = actions(hotkey.0)
+        .into_iter()
+        .find(|(act, ..)| *act == hotkey.1)
+        .map_or("", |(_, id, _)| id);
     match hotkey.0 {
         Target::ThisComputer => format!("local.{id}"),
         Target::Selected => format!("selected.{id}"),
@@ -91,14 +98,22 @@ impl Hotkeys {
     pub fn bindings(&self) -> Vec<(KeyChord, Hotkey)> {
         [Target::ThisComputer, Target::Selected]
             .into_iter()
-            .flat_map(|target| actions(target).into_iter().map(move |(act, ..)| (target, act)))
+            .flat_map(|target| {
+                actions(target)
+                    .into_iter()
+                    .map(move |(act, ..)| (target, act))
+            })
             .filter_map(|hotkey| Some((self.chord_of(hotkey)?, hotkey)))
             .collect()
     }
 }
 
 const fn target(tab: usize) -> Target {
-    if tab == 0 { Target::ThisComputer } else { Target::Selected }
+    if tab == 0 {
+        Target::ThisComputer
+    } else {
+        Target::Selected
+    }
 }
 
 impl ShortcutModel for Hotkeys {
@@ -113,12 +128,20 @@ impl ShortcutModel for Hotkeys {
     }
 
     fn actions(&self, tab: usize) -> Vec<Act> {
-        actions(target(tab)).into_iter().map(|(act, ..)| act).collect()
+        actions(target(tab))
+            .into_iter()
+            .map(|(act, ..)| act)
+            .collect()
     }
 
     fn action_name(&self, action: Act) -> String {
-        let all = actions(Target::ThisComputer).into_iter().chain(actions(Target::Selected));
-        all.into_iter().find(|(act, ..)| *act == action).map_or("", |(.., label)| label).to_owned()
+        let all = actions(Target::ThisComputer)
+            .into_iter()
+            .chain(actions(Target::Selected));
+        all.into_iter()
+            .find(|(act, ..)| *act == action)
+            .map_or("", |(.., label)| label)
+            .to_owned()
     }
 
     fn chord(&self, tab: usize, action: Act) -> Option<KeyChord> {
@@ -130,7 +153,10 @@ impl ShortcutModel for Hotkeys {
         if chord == default_chord(hotkey) {
             self.0.remove(&name(hotkey));
         } else {
-            self.0.insert(name(hotkey), chord.map(|c| c.to_shortcut_string()).unwrap_or_default());
+            self.0.insert(
+                name(hotkey),
+                chord.map(|c| c.to_shortcut_string()).unwrap_or_default(),
+            );
         }
     }
 
@@ -155,20 +181,30 @@ mod tests {
         let chord = KeyChord::new(true, false, true, "F9").with_win(true);
         hotkeys.set_chord(1, Act::Next, Some(chord.clone()));
         hotkeys.set_chord(0, Act::Stop, None);
-        let loaded = Hotkeys(serde_json::from_str(&serde_json::to_string(&hotkeys.0).unwrap()).unwrap());
+        let loaded =
+            Hotkeys(serde_json::from_str(&serde_json::to_string(&hotkeys.0).unwrap()).unwrap());
         assert_eq!(loaded.chord(1, Act::Next), Some(chord));
         assert_eq!(loaded.chord(0, Act::Stop), None);
-        assert_eq!(loaded.chord(0, Act::Next), default_chord((Target::ThisComputer, Act::Next)));
+        assert_eq!(
+            loaded.chord(0, Act::Next),
+            default_chord((Target::ThisComputer, Act::Next))
+        );
         hotkeys.reset_all(0);
         assert!(hotkeys.chord(0, Act::Stop).is_some());
-        assert!(hotkeys.chord(1, Act::Next).is_some(), "the other tab is left alone");
+        assert!(
+            hotkeys.chord(1, Act::Next).is_some(),
+            "the other tab is left alone"
+        );
     }
 
     #[test]
     fn no_two_defaults_share_a_key() {
         let bindings = Hotkeys::default().bindings();
         for (i, (chord, _)) in bindings.iter().enumerate() {
-            assert!(bindings[i + 1..].iter().all(|(other, _)| other != chord), "{chord:?}");
+            assert!(
+                bindings[i + 1..].iter().all(|(other, _)| other != chord),
+                "{chord:?}"
+            );
         }
         assert_eq!(bindings.len(), 9);
     }

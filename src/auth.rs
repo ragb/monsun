@@ -38,7 +38,10 @@ fn parse_providers(list: &Value) -> Vec<Provider> {
         .filter_map(|p| {
             Some(Provider {
                 id: p.get("provider_id")?.as_str()?.to_owned(),
-                in_browser: p.get("requires_redirect").and_then(Value::as_bool).unwrap_or(false),
+                in_browser: p
+                    .get("requires_redirect")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
             })
         })
         .collect()
@@ -61,10 +64,16 @@ pub async fn password(client: &Client, username: &str, password: &str) -> Result
 }
 
 fn token_from(answer: &Value) -> Result<String, String> {
-    let token = ["access_token", "token"].iter().find_map(|k| answer.get(k)?.as_str());
+    let token = ["access_token", "token"]
+        .iter()
+        .find_map(|k| answer.get(k)?.as_str());
     match token {
         Some(token) if !token.is_empty() => Ok(token.to_owned()),
-        _ => Err(answer.get("error").and_then(Value::as_str).unwrap_or("The sign-in was refused.").to_owned()),
+        _ => Err(answer
+            .get("error")
+            .and_then(Value::as_str)
+            .unwrap_or("The sign-in was refused.")
+            .to_owned()),
     }
 }
 
@@ -80,8 +89,14 @@ fn random_text() -> String {
 /// random part, so another page or program can't hand us a sign-in of its own.
 /// Servers from 2.12 on hand back a one-time code to exchange; older ones hand
 /// back the token itself.
-pub async fn browser(client: &Client, provider: &str, open: impl FnOnce(&str)) -> Result<String, String> {
-    let listener = TcpListener::bind(("127.0.0.1", 0)).await.map_err(|e| format!("Cannot wait for the browser: {e}"))?;
+pub async fn browser(
+    client: &Client,
+    provider: &str,
+    open: impl FnOnce(&str),
+) -> Result<String, String> {
+    let listener = TcpListener::bind(("127.0.0.1", 0))
+        .await
+        .map_err(|e| format!("Cannot wait for the browser: {e}"))?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     let path = format!("/signin/{}", random_text());
     let return_url = format!("http://127.0.0.1:{port}{path}");
@@ -95,9 +110,7 @@ pub async fn browser(client: &Client, provider: &str, open: impl FnOnce(&str)) -
         "code_challenge_method": "S256",
     });
     let mut started = client.call("auth/authorization_url", args.clone()).await;
-    let refused = |answer: &Result<Value, ApiError>| {
-        !matches!(answer, Ok(a) if a.get("authorization_url").is_some_and(Value::is_string))
-    };
+    let refused = |answer: &Result<Value, ApiError>| !matches!(answer, Ok(a) if a.get("authorization_url").is_some_and(Value::is_string));
     let mut state = None;
     if refused(&started) {
         // An older server: without the challenge, it takes the plain flow.
@@ -107,12 +120,17 @@ pub async fn browser(client: &Client, provider: &str, open: impl FnOnce(&str)) -
         }
         started = client.call("auth/authorization_url", args).await;
     } else if let Ok(answer) = &started {
-        state = answer.get("state").and_then(Value::as_str).map(str::to_owned);
+        state = answer
+            .get("state")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
     }
     let answer = started.map_err(|e| e.to_string())?;
     let Some(address) = answer.get("authorization_url").and_then(Value::as_str) else {
         let reason = answer.get("error").and_then(Value::as_str);
-        return Err(reason.unwrap_or("The server cannot sign in with the browser.").to_owned());
+        return Err(reason
+            .unwrap_or("The server cannot sign in with the browser.")
+            .to_owned());
     };
     // The address goes to the shell, so only ever a web page.
     if !Url::parse(address).is_ok_and(|u| matches!(u.scheme(), "http" | "https")) {
@@ -140,7 +158,9 @@ pub async fn browser(client: &Client, provider: &str, open: impl FnOnce(&str)) -
                 .map_err(|e| e.to_string())?;
             token_from(&answer)
         }
-        (Some(_), None) => Err("The browser came back without the sign-in's state. Try again.".into()),
+        (Some(_), None) => {
+            Err("The browser came back without the sign-in's state. Try again.".into())
+        }
         (None, _) => Ok(returned.code),
     }
 }
@@ -161,13 +181,27 @@ async fn wait_for_browser(listener: &TcpListener, path: &str) -> Result<Returned
         match parse_return(&target, path) {
             Some(result) => {
                 let (title, text) = match &result {
-                    Ok(_) => ("Signed in", "You are signed in. Close this page and return to Monsun."),
-                    Err(_) => ("Sign-in failed", "The sign-in did not work. Return to Monsun and try again."),
+                    Ok(_) => (
+                        "Signed in",
+                        "You are signed in. Close this page and return to Monsun.",
+                    ),
+                    Err(_) => (
+                        "Sign-in failed",
+                        "The sign-in did not work. Return to Monsun and try again.",
+                    ),
                 };
                 respond(&mut stream, "200 OK", title, text).await;
                 return result;
             }
-            None => respond(&mut stream, "404 Not Found", "Not found", "There is nothing here.").await,
+            None => {
+                respond(
+                    &mut stream,
+                    "404 Not Found",
+                    "Not found",
+                    "There is nothing here.",
+                )
+                .await
+            }
         }
     }
 }
@@ -185,7 +219,9 @@ async fn read_target(stream: &mut TcpStream) -> Option<String> {
     }
     let text = String::from_utf8_lossy(&data);
     let mut words = text.lines().next()?.split(' ');
-    (words.next()? == "GET").then(|| words.next().map(str::to_owned)).flatten()
+    (words.next()? == "GET")
+        .then(|| words.next().map(str::to_owned))
+        .flatten()
 }
 
 fn parse_return(target: &str, path: &str) -> Option<Result<Returned, String>> {
@@ -193,9 +229,16 @@ fn parse_return(target: &str, path: &str) -> Option<Result<Returned, String>> {
     if url.path() != path {
         return None;
     }
-    let value = |name: &str| url.query_pairs().find(|(k, _)| k == name).map(|(_, v)| v.into_owned());
+    let value = |name: &str| {
+        url.query_pairs()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.into_owned())
+    };
     Some(match value("code").filter(|c| !c.is_empty()) {
-        Some(code) => Ok(Returned { code, state: value("state") }),
+        Some(code) => Ok(Returned {
+            code,
+            state: value("state"),
+        }),
         None => Err(value("error_description")
             .or_else(|| value("error"))
             .unwrap_or_else(|| "The browser came back without a sign-in.".into())),
@@ -226,10 +269,16 @@ mod tests {
     fn the_browsers_return_is_read() {
         assert_eq!(
             parse_return("/signin/abc?code=t%2B1&state=s", "/signin/abc"),
-            Some(Ok(Returned { code: "t+1".into(), state: Some("s".into()) }))
+            Some(Ok(Returned {
+                code: "t+1".into(),
+                state: Some("s".into())
+            }))
         );
         assert_eq!(
-            parse_return("/signin/abc?error=denied&error_description=Not%20you", "/signin/abc"),
+            parse_return(
+                "/signin/abc?error=denied&error_description=Not%20you",
+                "/signin/abc"
+            ),
             Some(Err("Not you".into()))
         );
         assert_eq!(parse_return("/favicon.ico", "/signin/abc"), None);
@@ -238,8 +287,14 @@ mod tests {
 
     #[test]
     fn a_refused_password_gives_the_servers_reason() {
-        assert_eq!(token_from(&json!({"success": true, "access_token": "t"})), Ok("t".into()));
-        assert_eq!(token_from(&json!({"success": false, "error": "Invalid"})), Err("Invalid".into()));
+        assert_eq!(
+            token_from(&json!({"success": true, "access_token": "t"})),
+            Ok("t".into())
+        );
+        assert_eq!(
+            token_from(&json!({"success": false, "error": "Invalid"})),
+            Err("Invalid".into())
+        );
     }
 
     #[test]
@@ -260,7 +315,10 @@ mod tests {
         let browser = tokio::spawn(async move {
             for target in ["/favicon.ico", "/signin/abc?code=token"] {
                 let mut stream = TcpStream::connect(address).await.unwrap();
-                stream.write_all(format!("GET {target} HTTP/1.1\r\nHost: x\r\n\r\n").as_bytes()).await.unwrap();
+                stream
+                    .write_all(format!("GET {target} HTTP/1.1\r\nHost: x\r\n\r\n").as_bytes())
+                    .await
+                    .unwrap();
                 let mut answer = String::new();
                 stream.read_to_string(&mut answer).await.unwrap();
             }

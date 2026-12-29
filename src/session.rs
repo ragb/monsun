@@ -12,7 +12,12 @@ const MAX_BACKOFF: Duration = Duration::from_secs(30);
 #[derive(Debug)]
 pub enum Update {
     Connecting,
-    Connected { client: Client, server_id: String, server_name: String, user_name: String },
+    Connected {
+        client: Client,
+        server_id: String,
+        server_name: String,
+        user_name: String,
+    },
     Event(Event),
     /// The connection was lost; it's being tried again.
     Lost(String),
@@ -33,8 +38,14 @@ impl Drop for Session {
 
 impl Session {
     /// `update` runs on a background thread.
-    pub fn start(server: Url, token: String, update: impl Fn(Update) + Send + Sync + 'static) -> Self {
-        Self { task: crate::rt().spawn(run(server, token, update)) }
+    pub fn start(
+        server: Url,
+        token: String,
+        update: impl Fn(Update) + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            task: crate::rt().spawn(run(server, token, update)),
+        }
     }
 }
 
@@ -62,19 +73,31 @@ async fn run(server: Url, token: String, update: impl Fn(Update) + Send + Sync) 
     }
 }
 
-async fn connected(server: &Url, token: &str, update: &(impl Fn(Update) + Send + Sync)) -> Result<(), ApiError> {
+async fn connected(
+    server: &Url,
+    token: &str,
+    update: &(impl Fn(Update) + Send + Sync),
+) -> Result<(), ApiError> {
     let mut connection = api::connect(server).await?;
     let user = api::sign_in(&connection.client, token).await?;
     let text = |v: &serde_json::Value, key: &str| {
-        v.get(key).and_then(serde_json::Value::as_str).filter(|s| !s.is_empty()).map(str::to_owned)
+        v.get(key)
+            .and_then(serde_json::Value::as_str)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
     };
     let info = &connection.info;
-    tracing::info!("connected to Music Assistant {}", text(info, "server_version").unwrap_or_default());
+    tracing::info!(
+        "connected to Music Assistant {}",
+        text(info, "server_version").unwrap_or_default()
+    );
     update(Update::Connected {
         client: connection.client.clone(),
         server_id: text(info, "server_id").unwrap_or_default(),
         server_name: text(info, "name").unwrap_or_else(|| "Music Assistant".into()),
-        user_name: text(&user, "display_name").or_else(|| text(&user, "username")).unwrap_or_default(),
+        user_name: text(&user, "display_name")
+            .or_else(|| text(&user, "username"))
+            .unwrap_or_default(),
     });
     while let Some(event) = connection.events.recv().await {
         update(Update::Event(event));

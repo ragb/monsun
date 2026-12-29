@@ -21,7 +21,10 @@ const KEEPALIVE: Duration = Duration::from_secs(20);
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ApiError {
     /// The server answered with an error.
-    Server { code: i64, message: String },
+    Server {
+        code: i64,
+        message: String,
+    },
     Connect(String),
     Disconnected,
     Timeout,
@@ -32,7 +35,13 @@ impl ApiError {
     /// Whether the token is no longer good, so signing in again is the only way on.
     pub fn is_auth(&self) -> bool {
         // AuthenticationRequired, AuthenticationFailed, InvalidToken
-        matches!(self, Self::Server { code: 20 | 21 | 23, .. })
+        matches!(
+            self,
+            Self::Server {
+                code: 20 | 21 | 23,
+                ..
+            }
+        )
     }
 }
 
@@ -81,9 +90,14 @@ impl Client {
     pub async fn call(&self, command: &str, args: Value) -> Result<Value, ApiError> {
         let (reply, answer) = oneshot::channel();
         self.tx
-            .send(Request { command: command.to_owned(), args, reply })
+            .send(Request {
+                command: command.to_owned(),
+                args,
+                reply,
+            })
             .map_err(|_| ApiError::Disconnected)?;
-        let waiting = crate::rt().spawn(async move { tokio::time::timeout(COMMAND_TIMEOUT, answer).await });
+        let waiting =
+            crate::rt().spawn(async move { tokio::time::timeout(COMMAND_TIMEOUT, answer).await });
         match waiting.await {
             Ok(Ok(Ok(result))) => result,
             Ok(Err(_)) => Err(ApiError::Timeout),
@@ -111,8 +125,13 @@ pub fn normalize_server_url(input: &str) -> Result<Url, String> {
         return Err("Enter the address of your Music Assistant server.".into());
     }
     let has_scheme = trimmed.contains("://");
-    let text = if has_scheme { trimmed.to_owned() } else { format!("http://{trimmed}") };
-    let mut url = Url::parse(&text).map_err(|e| format!("\"{trimmed}\" is not a valid address: {e}"))?;
+    let text = if has_scheme {
+        trimmed.to_owned()
+    } else {
+        format!("http://{trimmed}")
+    };
+    let mut url =
+        Url::parse(&text).map_err(|e| format!("\"{trimmed}\" is not a valid address: {e}"))?;
     if trimmed.ends_with(':') {
         return Err(format!("\"{input}\" is not a valid address."));
     }
@@ -133,7 +152,11 @@ pub fn normalize_server_url(input: &str) -> Result<Url, String> {
 
 /// The websocket URL of `route` ("ws" or "sendspin") on the server at `base`.
 pub fn websocket_url(base: &Url, route: &str) -> String {
-    let scheme = if base.scheme() == "https" { "wss" } else { "ws" };
+    let scheme = if base.scheme() == "https" {
+        "wss"
+    } else {
+        "ws"
+    };
     let mut url = base.clone();
     let path = format!("{}/{route}", base.path().trim_end_matches('/'));
     url.set_path(&path);
@@ -157,7 +180,8 @@ pub async fn connect(base: &Url) -> Result<Connection, ApiError> {
         while let Some(message) = socket.next().await {
             match message {
                 Ok(Message::Text(text)) => {
-                    return serde_json::from_str::<Value>(&text).map_err(|e| ApiError::Protocol(e.to_string()));
+                    return serde_json::from_str::<Value>(&text)
+                        .map_err(|e| ApiError::Protocol(e.to_string()));
                 }
                 Ok(Message::Close(_)) => break,
                 Ok(_) => {}
@@ -169,16 +193,23 @@ pub async fn connect(base: &Url) -> Result<Connection, ApiError> {
     .await
     .map_err(|_| ApiError::Connect("no answer".into()))??;
     if info.get("server_version").is_none() {
-        return Err(ApiError::Connect("this is not a Music Assistant server".into()));
+        return Err(ApiError::Connect(
+            "this is not a Music Assistant server".into(),
+        ));
     }
 
     let (tx, rx) = mpsc::unbounded_channel();
     let (event_tx, events) = mpsc::unbounded_channel();
     tokio::spawn(drive(socket, rx, event_tx));
-    Ok(Connection { client: Client { tx }, info, events })
+    Ok(Connection {
+        client: Client { tx },
+        info,
+        events,
+    })
 }
 
-type Socket = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+type Socket =
+    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
 struct Pending {
     reply: oneshot::Sender<Result<Value, ApiError>>,
@@ -241,12 +272,26 @@ async fn drive(
     let _ = write.close().await;
 }
 
-fn dispatch(mut value: Value, pending: &mut HashMap<String, Pending>, events: &mpsc::UnboundedSender<Event>) {
-    if let Some(name) = value.get("event").and_then(Value::as_str).map(str::to_owned) {
+fn dispatch(
+    mut value: Value,
+    pending: &mut HashMap<String, Pending>,
+    events: &mpsc::UnboundedSender<Event>,
+) {
+    if let Some(name) = value
+        .get("event")
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+    {
         let _ = events.send(Event {
             name,
-            object_id: value.get("object_id").and_then(Value::as_str).map(str::to_owned),
-            data: value.get_mut("data").map(Value::take).unwrap_or(Value::Null),
+            object_id: value
+                .get("object_id")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
+            data: value
+                .get_mut("data")
+                .map(Value::take)
+                .unwrap_or(Value::Null),
         });
         return;
     }
@@ -257,20 +302,34 @@ fn dispatch(mut value: Value, pending: &mut HashMap<String, Pending>, events: &m
     };
     if let Some(code) = value.get("error_code").and_then(Value::as_i64) {
         if let Some(request) = pending.remove(&id) {
-            let message = value.get("details").and_then(Value::as_str).filter(|d| !d.is_empty());
-            let message = message.unwrap_or("The server refused the command").to_owned();
+            let message = value
+                .get("details")
+                .and_then(Value::as_str)
+                .filter(|d| !d.is_empty());
+            let message = message
+                .unwrap_or("The server refused the command")
+                .to_owned();
             let _ = request.reply.send(Err(ApiError::Server { code, message }));
         }
         return;
     }
-    let result = value.get_mut("result").map(Value::take).unwrap_or(Value::Null);
-    if value.get("partial").and_then(Value::as_bool).unwrap_or(false) {
+    let result = value
+        .get_mut("result")
+        .map(Value::take)
+        .unwrap_or(Value::Null);
+    if value
+        .get("partial")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+    {
         if let (Some(request), Value::Array(mut part)) = (pending.get_mut(&id), result) {
             request.parts.append(&mut part);
         }
         return;
     }
-    let Some(mut request) = pending.remove(&id) else { return };
+    let Some(mut request) = pending.remove(&id) else {
+        return;
+    };
     let result = match result {
         Value::Array(mut last) if !request.parts.is_empty() => {
             request.parts.append(&mut last);
@@ -284,7 +343,10 @@ fn dispatch(mut value: Value, pending: &mut HashMap<String, Pending>, events: &m
 /// Signs the connection in with an access token. Returns the user.
 pub async fn sign_in(client: &Client, token: &str) -> Result<Value, ApiError> {
     let mut answer = client.call("auth", json!({ "token": token })).await?;
-    Ok(answer.get_mut("user").map(Value::take).unwrap_or(Value::Null))
+    Ok(answer
+        .get_mut("user")
+        .map(Value::take)
+        .unwrap_or(Value::Null))
 }
 
 #[cfg(test)]
@@ -295,8 +357,14 @@ mod tests {
     fn addresses_people_type_become_urls() {
         let url = |s: &str| normalize_server_url(s).unwrap().to_string();
         assert_eq!(url("192.168.0.2"), "http://192.168.0.2:8095/");
-        assert_eq!(url(" homeassistant.local:8095/ "), "http://homeassistant.local:8095/");
-        assert_eq!(url("https://music.example.org/"), "https://music.example.org/");
+        assert_eq!(
+            url(" homeassistant.local:8095/ "),
+            "http://homeassistant.local:8095/"
+        );
+        assert_eq!(
+            url("https://music.example.org/"),
+            "https://music.example.org/"
+        );
         assert_eq!(url("https://example.org/ma/"), "https://example.org/ma");
         assert!(normalize_server_url("").is_err());
         assert!(normalize_server_url("ftp://x").is_err());
@@ -311,9 +379,17 @@ mod tests {
         assert_eq!(ws("https://example.org"), "wss://example.org/ws");
     }
 
-    fn waiting(pending: &mut HashMap<String, Pending>) -> oneshot::Receiver<Result<Value, ApiError>> {
+    fn waiting(
+        pending: &mut HashMap<String, Pending>,
+    ) -> oneshot::Receiver<Result<Value, ApiError>> {
         let (reply, answer) = oneshot::channel();
-        pending.insert("1".into(), Pending { reply, parts: Vec::new() });
+        pending.insert(
+            "1".into(),
+            Pending {
+                reply,
+                parts: Vec::new(),
+            },
+        );
         answer
     }
 
@@ -322,9 +398,17 @@ mod tests {
         let (tx, _events) = mpsc::unbounded_channel();
         let mut pending = HashMap::new();
         let mut answer = waiting(&mut pending);
-        dispatch(json!({"message_id": "1", "result": [1, 2], "partial": true}), &mut pending, &tx);
+        dispatch(
+            json!({"message_id": "1", "result": [1, 2], "partial": true}),
+            &mut pending,
+            &tx,
+        );
         assert!(answer.try_recv().is_err());
-        dispatch(json!({"message_id": "1", "result": [3], "partial": false}), &mut pending, &tx);
+        dispatch(
+            json!({"message_id": "1", "result": [3], "partial": false}),
+            &mut pending,
+            &tx,
+        );
         assert_eq!(answer.try_recv().unwrap().unwrap(), json!([1, 2, 3]));
     }
 
@@ -333,10 +417,21 @@ mod tests {
         let (tx, mut events) = mpsc::unbounded_channel();
         let mut pending = HashMap::new();
         let mut answer = waiting(&mut pending);
-        dispatch(json!({"message_id": "1", "error_code": 23, "details": "Invalid token"}), &mut pending, &tx);
+        dispatch(
+            json!({"message_id": "1", "error_code": 23, "details": "Invalid token"}),
+            &mut pending,
+            &tx,
+        );
         assert!(answer.try_recv().unwrap().unwrap_err().is_auth());
-        dispatch(json!({"event": "player_updated", "object_id": "p1", "data": {"a": 1}}), &mut pending, &tx);
+        dispatch(
+            json!({"event": "player_updated", "object_id": "p1", "data": {"a": 1}}),
+            &mut pending,
+            &tx,
+        );
         let event = events.try_recv().unwrap();
-        assert_eq!((event.name.as_str(), event.object_id.as_deref()), ("player_updated", Some("p1")));
+        assert_eq!(
+            (event.name.as_str(), event.object_id.as_deref()),
+            ("player_updated", Some("p1"))
+        );
     }
 }

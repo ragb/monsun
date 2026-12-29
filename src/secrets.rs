@@ -25,7 +25,9 @@ pub fn load(server_id: &str) -> Option<String> {
 }
 
 pub fn store(server_id: &str, token: &str) -> Result<()> {
-    entry(server_id)?.set_password(token).context("saving the sign-in")
+    entry(server_id)?
+        .set_password(token)
+        .context("saving the sign-in")
 }
 
 pub fn clear(server_id: &str) -> Result<()> {

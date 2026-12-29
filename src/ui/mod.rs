@@ -25,11 +25,11 @@ use std::future::Future;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+#[cfg(target_os = "macos")]
+use crate::macos::hotkeys::GlobalHotkeys;
 use anyhow::{Result, anyhow};
 use sendspin::audio::AppliedControls;
 use serde_json::{Value, json};
-#[cfg(target_os = "macos")]
-use crate::macos::hotkeys::GlobalHotkeys;
 #[cfg(windows)]
 use wx_utils::global_hotkeys::GlobalHotkeys;
 use wx_utils::shortcuts::KeyChord;
@@ -183,19 +183,37 @@ impl App {
         let config = Config::load();
         let frame = Frame::builder().with_title(crate::APP_NAME).build();
         window_geometry::apply_defaults(&frame, Size::new(720, 560), Size::new(480, 320));
-        let rect = config.window.map(|[x, y, w, h]| Rect { x, y, width: w, height: h });
-        window_geometry::restore(&frame, window_geometry::WindowGeometry { rect, maximized: config.maximized });
+        let rect = config.window.map(|[x, y, w, h]| Rect {
+            x,
+            y,
+            width: w,
+            height: h,
+        });
+        window_geometry::restore(
+            &frame,
+            window_geometry::WindowGeometry {
+                rect,
+                maximized: config.maximized,
+            },
+        );
         icon::set_window_icon(&frame);
 
         let panel = Panel::builder(&frame).build();
-        let rows = Rows { details: config.details.clone(), ..Rows::default() };
+        let rows = Rows {
+            details: config.details.clone(),
+            ..Rows::default()
+        };
         let rows = Rc::new(RefCell::new(rows));
         let music = MusicPage::new(&panel, Rc::clone(&rows));
         let queue = QueuePage::new(&panel, Rc::clone(&rows));
         let players = PlayersPage::new(&panel);
         queue.panel.show(false);
         players.panel.show(false);
-        let pages = Pages { holder: panel, panels: [music.panel, queue.panel, players.panel], open: Cell::new(MUSIC) };
+        let pages = Pages {
+            holder: panel,
+            panels: [music.panel, queue.panel, players.panel],
+            open: Cell::new(MUSIC),
+        };
         let now = NowPlaying::new(&panel);
         let speech = Speech::new(StaticText::builder(&panel).with_label("").build());
         let sizer = BoxSizer::builder(Orientation::Vertical).build();
@@ -203,10 +221,17 @@ impl App {
         for page in &pages.panels {
             sizer.add(page, 1, SizerFlag::Expand | SizerFlag::All, gap);
         }
-        sizer.add(&now.button, 0, SizerFlag::Expand | SizerFlag::Left | SizerFlag::Right | SizerFlag::Bottom, gap);
+        sizer.add(
+            &now.button,
+            0,
+            SizerFlag::Expand | SizerFlag::Left | SizerFlag::Right | SizerFlag::Bottom,
+            gap,
+        );
         panel.set_sizer(sizer, true);
         frame.set_menu_bar(commands::menu_bar());
-        frame.create_status_bar(2, 0, -1, "status").set_status_widths(&[-3, -2]);
+        frame
+            .create_status_bar(2, 0, -1, "status")
+            .set_status_widths(&[-3, -2]);
 
         let app = Rc::new(Self {
             visibility: Rc::new(Visibility::new(frame)),
@@ -271,7 +296,9 @@ impl App {
         let weak = Rc::downgrade(self);
         self.frame.on_close(move |event| {
             let Some(app) = weak.upgrade() else { return };
-            let WindowEventData::General(close) = &event else { return };
+            let WindowEventData::General(close) = &event else {
+                return;
+            };
             // Windows shutting down can't be put off.
             if app.stays_in_tray() && !app.quitting.get() && close.can_veto() {
                 close.veto();
@@ -359,7 +386,11 @@ impl App {
         }
         if self.has_tray_icon() {
             self.hidden_since.set(None);
-        } else if self.hidden_since.get().is_some_and(|since| since.elapsed() > TRAY_WAIT) {
+        } else if self
+            .hidden_since
+            .get()
+            .is_some_and(|since| since.elapsed() > TRAY_WAIT)
+        {
             tracing::warn!("no icon in the notification area; showing the window");
             self.show_window();
         }
@@ -472,7 +503,9 @@ impl App {
         args: Value,
         done: impl FnOnce(&Rc<Self>, Result<Value, ApiError>) + 'static,
     ) {
-        let Some(client) = self.client() else { return self.report("Not connected") };
+        let Some(client) = self.client() else {
+            return self.report("Not connected");
+        };
         self.work(async move { client.call(command, args).await }, done);
     }
 
@@ -488,7 +521,9 @@ impl App {
 
     fn sign_in(self: &Rc<Self>) {
         let address = self.config.borrow().server_url.clone();
-        let Some(signed_in) = sign_in::run(&self.frame, &address) else { return };
+        let Some(signed_in) = sign_in::run(&self.frame, &address) else {
+            return;
+        };
         if let Err(e) = secrets::store(&signed_in.server_id, &signed_in.token) {
             dialogs::message(
                 &self.frame,
@@ -513,7 +548,10 @@ impl App {
             self.use_new_hotkeys();
         }
         self.disconnect();
-        self.connect(Account { url: signed_in.url, token: signed_in.token });
+        self.connect(Account {
+            url: signed_in.url,
+            token: signed_in.token,
+        });
     }
 
     fn sign_out(self: &Rc<Self>) {
@@ -531,7 +569,10 @@ impl App {
         // Best effort: it makes the token worthless on the server too.
         if let Some(client) = self.client() {
             self.stop_local();
-            self.work(async move { drop(client.call("auth/logout", json!({})).await) }, |app, ()| app.disconnect());
+            self.work(
+                async move { drop(client.call("auth/logout", json!({})).await) },
+                |app, ()| app.disconnect(),
+            );
         } else {
             self.disconnect();
         }
@@ -571,7 +612,12 @@ impl App {
     fn on_update(self: &Rc<Self>, update: Update) {
         match update {
             Update::Connecting => self.status("Connecting…"),
-            Update::Connected { client, server_name, user_name, .. } => {
+            Update::Connected {
+                client,
+                server_name,
+                user_name,
+                ..
+            } => {
                 self.client.replace(Some(client.clone()));
                 self.config.borrow_mut().user_name = user_name;
                 self.unsaved.set(true);
@@ -581,7 +627,10 @@ impl App {
                     let players = client.call("players/all", json!({})).await?;
                     let queues = client.call("player_queues/all", json!({})).await?;
                     // Only for the names of sources, so not worth failing over.
-                    let providers = client.call("providers", json!({})).await.unwrap_or_default();
+                    let providers = client
+                        .call("providers", json!({}))
+                        .await
+                        .unwrap_or_default();
                     Ok::<_, ApiError>((players, queues, providers))
                 };
                 let number = self.session_number.get();
@@ -655,7 +704,9 @@ impl App {
         self.refresh_queue();
         let text = self.now_playing_text();
         let title = match self.selected() {
-            Some(player) if player.state != PlayState::Idle => format!("{text} - {}", crate::APP_NAME),
+            Some(player) if player.state != PlayState::Idle => {
+                format!("{text} - {}", crate::APP_NAME)
+            }
             _ => crate::APP_NAME.to_owned(),
         };
         if self.frame.get_title() != title {
@@ -670,15 +721,24 @@ impl App {
     }
 
     fn say_new_track(&self, text: &str) {
-        let Some(player) = self.selected().filter(|p| p.state == PlayState::Playing) else { return };
-        let track = Some(format!("{}{:?}{:?}", player.id, player.title, player.artist));
+        let Some(player) = self.selected().filter(|p| p.state == PlayState::Playing) else {
+            return;
+        };
+        let track = Some(format!(
+            "{}{:?}{:?}",
+            player.id, player.title, player.artist
+        ));
         let before = self.track.replace(track.clone());
         // Not the first one seen: the user just chose the player or the music.
         // On the button, the screen reader reads its new text already.
         if self.now.button.has_focus() {
             return;
         }
-        if before.is_some() && before != track && player.title.is_some() && self.config.borrow().announce_tracks {
+        if before.is_some()
+            && before != track
+            && player.title.is_some()
+            && self.config.borrow().announce_tracks
+        {
             self.speech.say_after(text);
         }
     }
@@ -696,7 +756,9 @@ impl App {
         self.stop_local();
         let config = self.config.borrow();
         let account = self.account.borrow();
-        let Some(account) = account.as_ref().filter(|_| config.player_enabled) else { return };
+        let Some(account) = account.as_ref().filter(|_| config.player_enabled) else {
+            return;
+        };
         let settings = player::Settings {
             server: account.url.clone(),
             token: account.token.clone(),
@@ -715,10 +777,22 @@ impl App {
         let local = LocalPlayer::start(
             settings,
             move |status| {
-                post_to_ui(move || with_app(|app| if current(app) { app.on_local_status(status) }));
+                post_to_ui(move || {
+                    with_app(|app| {
+                        if current(app) {
+                            app.on_local_status(status)
+                        }
+                    })
+                });
             },
             move |controls| {
-                post_to_ui(move || with_app(|app| if current(app) { app.on_local_controls(&controls) }));
+                post_to_ui(move || {
+                    with_app(|app| {
+                        if current(app) {
+                            app.on_local_controls(&controls)
+                        }
+                    })
+                });
             },
         );
         self.local.replace(Some(local));
@@ -736,7 +810,8 @@ impl App {
     fn on_local_status(&self, status: Status) {
         tracing::debug!("player: {status:?}");
         if let Status::NoSound(reason) = &status {
-            self.speech.say_after(&format!("No sound on this computer: {reason}"));
+            self.speech
+                .say_after(&format!("No sound on this computer: {reason}"));
         }
         self.local_status.replace(status);
         self.refresh_local_status();
@@ -801,7 +876,14 @@ impl App {
             config.hotkeys.clone_from(&edited.hotkeys);
         }
         self.save();
-        let player = |c: &Config| (c.player_enabled, c.player_name.clone(), c.output_device.clone(), c.static_delay_ms);
+        let player = |c: &Config| {
+            (
+                c.player_enabled,
+                c.player_name.clone(),
+                c.output_device.clone(),
+                c.static_delay_ms,
+            )
+        };
         if player(&before) != player(&edited) {
             self.start_local();
         }
@@ -833,7 +915,10 @@ impl App {
         });
         self.hotkeys.replace(registered);
         for chord in &failed {
-            tracing::warn!("another program has the hotkey {}", chord.to_shortcut_string());
+            tracing::warn!(
+                "another program has the hotkey {}",
+                chord.to_shortcut_string()
+            );
         }
         failed
     }
@@ -842,7 +927,10 @@ impl App {
         let failed = self.register_hotkeys();
         if !failed.is_empty() {
             let keys: Vec<String> = failed.iter().map(KeyChord::to_display_string).collect();
-            let message = format!("Another program already uses these keys, so they won't work here:\n{}", keys.join("\n"));
+            let message = format!(
+                "Another program already uses these keys, so they won't work here:\n{}",
+                keys.join("\n")
+            );
             dialogs::message(&self.frame, message, "Global hotkeys");
         }
     }
@@ -906,7 +994,11 @@ impl App {
             id::SLEEP_TIMER => self.sleep_dialog(player),
             id::POWER => {
                 let on = player.powered == Some(false);
-                self.send("players/cmd/power", json!({ "player_id": player.id, "powered": on }), "It didn't work");
+                self.send(
+                    "players/cmd/power",
+                    json!({ "player_id": player.id, "powered": on }),
+                    "It didn't work",
+                );
             }
             _ => {}
         }
@@ -990,7 +1082,11 @@ impl App {
             ),
             _ => match self.player_meant() {
                 Some(player) => self.player_command(command, &player),
-                None => self.report(if self.is_connected() { "No players" } else { "Not connected" }),
+                None => self.report(if self.is_connected() {
+                    "No players"
+                } else {
+                    "Not connected"
+                }),
             },
         }
     }
@@ -1026,8 +1122,8 @@ mod icon {
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::Controls::LoadIconWithScaleDown;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetSystemMetrics, HICON, ICON_BIG, ICON_SMALL, SM_CXICON, SM_CXSMICON, SM_CYICON, SM_CYSMICON, SendMessageW,
-        WM_SETICON,
+        GetSystemMetrics, HICON, ICON_BIG, ICON_SMALL, SM_CXICON, SM_CXSMICON, SM_CYICON,
+        SM_CYSMICON, SendMessageW, WM_SETICON,
     };
     use wxdragon::prelude::*;
 
@@ -1040,10 +1136,14 @@ mod icon {
         // SAFETY: plain Win32 calls on our own window and module; the icons live as long as the program.
         unsafe {
             let module = GetModuleHandleW(std::ptr::null());
-            for (kind, width, height) in [(ICON_SMALL, SM_CXSMICON, SM_CYSMICON), (ICON_BIG, SM_CXICON, SM_CYICON)] {
+            for (kind, width, height) in [
+                (ICON_SMALL, SM_CXSMICON, SM_CYSMICON),
+                (ICON_BIG, SM_CXICON, SM_CYICON),
+            ] {
                 let mut icon: HICON = std::ptr::null_mut();
                 let size = (GetSystemMetrics(width), GetSystemMetrics(height));
-                let loaded = LoadIconWithScaleDown(module, ICON_ID as *const u16, size.0, size.1, &mut icon);
+                let loaded =
+                    LoadIconWithScaleDown(module, ICON_ID as *const u16, size.0, size.1, &mut icon);
                 if loaded == 0 && !icon.is_null() {
                     SendMessageW(window, WM_SETICON, kind as usize, icon as isize);
                 }

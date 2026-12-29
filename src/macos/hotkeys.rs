@@ -109,7 +109,9 @@ fn key_code(key: &str) -> Option<u32> {
         "F20" => 0x5A,
         _ => {
             let mut chars = key.chars();
-            let (Some(c), None) = (chars.next(), chars.next()) else { return None };
+            let (Some(c), None) = (chars.next(), chars.next()) else {
+                return None;
+            };
             const KEYS: &str = "ASDFHGZXCV\0BQWERYT123465=97-80]OU[IP\0LJ'K;\\,/NM.";
             KEYS.chars().position(|k| k == c.to_ascii_uppercase())? as u32
         }
@@ -119,7 +121,12 @@ fn key_code(key: &str) -> Option<u32> {
 
 fn modifiers(chord: &KeyChord) -> u32 {
     let mut modifiers = 0;
-    for (on, flag) in [(chord.ctrl, CMD), (chord.raw_ctrl, CONTROL), (chord.alt, OPTION), (chord.shift, SHIFT)] {
+    for (on, flag) in [
+        (chord.ctrl, CMD),
+        (chord.raw_ctrl, CONTROL),
+        (chord.alt, OPTION),
+        (chord.shift, SHIFT),
+    ] {
         if on {
             modifiers |= flag;
         }
@@ -135,7 +142,11 @@ pub struct GlobalHotkeys {
     pressed: *mut Box<dyn Fn(u32)>,
 }
 
-unsafe extern "C" fn on_event(_next: *mut c_void, event: *mut c_void, data: *mut c_void) -> OsStatus {
+unsafe extern "C" fn on_event(
+    _next: *mut c_void,
+    event: *mut c_void,
+    data: *mut c_void,
+) -> OsStatus {
     let mut id = EventHotKeyId::default();
     // SAFETY: the parameter of a hot key event is its ID, written into a value of its size.
     let status = unsafe {
@@ -171,11 +182,25 @@ impl GlobalHotkeys {
             }
         });
         let pressed = Box::into_raw(Box::new(pressed));
-        let mut this = Self { handler: std::ptr::null_mut(), registered: Vec::new(), pressed };
-        let spec = EventTypeSpec { class: KEYBOARD, kind: HOT_KEY_PRESSED };
+        let mut this = Self {
+            handler: std::ptr::null_mut(),
+            registered: Vec::new(),
+            pressed,
+        };
+        let spec = EventTypeSpec {
+            class: KEYBOARD,
+            kind: HOT_KEY_PRESSED,
+        };
         // SAFETY: the handler and its data stay until `drop` removes them.
         let status = unsafe {
-            InstallEventHandler(GetApplicationEventTarget(), on_event, 1, &spec, pressed.cast(), &mut this.handler)
+            InstallEventHandler(
+                GetApplicationEventTarget(),
+                on_event,
+                1,
+                &spec,
+                pressed.cast(),
+                &mut this.handler,
+            )
         };
         if status != 0 {
             tracing::warn!("cannot listen for hotkeys: {status}");
@@ -187,11 +212,21 @@ impl GlobalHotkeys {
                 failed.push(chord);
                 continue;
             };
-            let id = EventHotKeyId { signature: SIGNATURE, id: i as u32 };
+            let id = EventHotKeyId {
+                signature: SIGNATURE,
+                id: i as u32,
+            };
             let mut registered = std::ptr::null_mut();
             // SAFETY: a plain registration; the reference is kept to undo it.
             let status = unsafe {
-                RegisterEventHotKey(key, modifiers(&chord), id, GetApplicationEventTarget(), 0, &mut registered)
+                RegisterEventHotKey(
+                    key,
+                    modifiers(&chord),
+                    id,
+                    GetApplicationEventTarget(),
+                    0,
+                    &mut registered,
+                )
             };
             if status == 0 {
                 this.registered.push(registered);
@@ -240,7 +275,13 @@ mod tests {
 
     #[test]
     fn the_command_modifier_is_cmd() {
-        assert_eq!(modifiers(&KeyChord::new(true, true, true, "Space")), CMD | OPTION | SHIFT);
-        assert_eq!(modifiers(&KeyChord::new_raw_ctrl(true, false, false, "M")), CONTROL);
+        assert_eq!(
+            modifiers(&KeyChord::new(true, true, true, "Space")),
+            CMD | OPTION | SHIFT
+        );
+        assert_eq!(
+            modifiers(&KeyChord::new_raw_ctrl(true, false, false, "M")),
+            CONTROL
+        );
     }
 }

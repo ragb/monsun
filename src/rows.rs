@@ -56,10 +56,20 @@ pub struct Details(pub Vec<Choice>);
 
 impl Default for Details {
     fn default() -> Self {
-        use Detail::{Album, Artist, Favorite, Kind, Length, Library, Number, Progress, Quality, Source, Year};
-        let all = [Artist, Kind, Album, Number, Year, Length, Source, Quality, Progress, Favorite, Library];
+        use Detail::{
+            Album, Artist, Favorite, Kind, Length, Library, Number, Progress, Quality, Source, Year,
+        };
+        let all = [
+            Artist, Kind, Album, Number, Year, Length, Source, Quality, Progress, Favorite, Library,
+        ];
         let shown = |detail| !matches!(detail, Number | Source | Quality | Library);
-        Self(all.map(|detail| Choice { detail, shown: shown(detail) }).into())
+        Self(
+            all.map(|detail| Choice {
+                detail,
+                shown: shown(detail),
+            })
+            .into(),
+        )
     }
 }
 
@@ -68,14 +78,26 @@ impl From<Value> for Details {
     /// version had no order, just `{"artist": true}`.
     fn from(saved: Value) -> Self {
         let read = |detail: &Value, shown: &Value| {
-            Some(Choice { detail: Detail::deserialize(detail).ok()?, shown: shown.as_bool()? })
+            Some(Choice {
+                detail: Detail::deserialize(detail).ok()?,
+                shown: shown.as_bool()?,
+            })
         };
         let default = Self::default().0;
         let mut choices: Vec<Choice> = match &saved {
-            Value::Array(list) => list.iter().filter_map(|c| read(c.get("detail")?, c.get("shown")?)).collect(),
+            Value::Array(list) => list
+                .iter()
+                .filter_map(|c| read(c.get("detail")?, c.get("shown")?))
+                .collect(),
             Value::Object(map) => {
-                let known: Vec<Choice> = map.iter().filter_map(|(name, on)| read(&name.as_str().into(), on)).collect();
-                default.iter().filter_map(|d| known.iter().find(|c| c.detail == d.detail).copied()).collect()
+                let known: Vec<Choice> = map
+                    .iter()
+                    .filter_map(|(name, on)| read(&name.as_str().into(), on))
+                    .collect();
+                default
+                    .iter()
+                    .filter_map(|d| known.iter().find(|c| c.detail == d.detail).copied())
+                    .collect()
             }
             _ => Vec::new(),
         };
@@ -112,7 +134,9 @@ impl Rows {
         let text = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).map(str::to_owned);
         self.sources.clear();
         for provider in providers.as_array().into_iter().flatten() {
-            let Some(name) = text(provider, "name") else { continue };
+            let Some(name) = text(provider, "name") else {
+                continue;
+            };
             // The domain stands for the first of several accounts there.
             if let Some(domain) = text(provider, "domain") {
                 self.sources.entry(domain).or_insert_with(|| name.clone());
@@ -126,7 +150,8 @@ impl Rows {
     fn source(&self, item: &Item) -> Option<String> {
         let mut names: Vec<&str> = Vec::new();
         let from_library = item.sources.is_empty() && item.in_library();
-        let own = std::iter::once(&item.provider).filter(|_| item.sources.is_empty() && !from_library);
+        let own =
+            std::iter::once(&item.provider).filter(|_| item.sources.is_empty() && !from_library);
         for id in item.sources.iter().chain(own).filter(|id| !id.is_empty()) {
             let name = self.sources.get(id).map_or(id.as_str(), String::as_str);
             if !names.contains(&name) {
@@ -156,14 +181,20 @@ impl Rows {
         match detail {
             Detail::Artist => Some(item.artist_names()).filter(|a| !a.is_empty()),
             Detail::Kind => (mixed && !folder).then(|| item.kind.word().to_owned()),
-            Detail::Album => item.album.as_ref().filter(|_| track).map(|a| a.name.clone()),
+            Detail::Album => item
+                .album
+                .as_ref()
+                .filter(|_| track)
+                .map(|a| a.name.clone()),
             Detail::Number => item.number().filter(|_| track),
             Detail::Year => item.year.map(|y| y.to_string()),
             Detail::Length => item.seconds.map(duration),
             Detail::Source => self.source(item).filter(|_| !folder),
             Detail::Quality => item.quality.clone().filter(|_| track),
             Detail::Progress if item.fully_played => Some("played".into()),
-            Detail::Progress => item.resume_seconds.map(|at| format!("played up to {}", duration(at))),
+            Detail::Progress => item
+                .resume_seconds
+                .map(|at| format!("played up to {}", duration(at))),
             Detail::Favorite => item.favorite.then(|| "favorite".into()),
             Detail::Library => item.in_library().then(|| "in the library".into()),
         }
@@ -209,7 +240,10 @@ mod tests {
     #[test]
     fn a_track_reads_name_first() {
         let rows = Rows::default();
-        assert_eq!(rows.item(&track(), false), "So What (Live), Miles Davis, Kind of Blue, 9 min 5 sec, favorite");
+        assert_eq!(
+            rows.item(&track(), false),
+            "So What (Live), Miles Davis, Kind of Blue, 9 min 5 sec, favorite"
+        );
         assert_eq!(
             rows.item(&track(), true),
             "So What (Live), Miles Davis, track, Kind of Blue, 9 min 5 sec, favorite"
@@ -245,24 +279,47 @@ mod tests {
         assert_eq!(serde_json::from_value::<Details>(saved).unwrap(), details);
 
         // As the first version saved it, without an order.
-        let old: Details = serde_json::from_value(json!({"source": true, "artist": false, "new": true})).unwrap();
-        assert!(old.shows(Detail::Source) && !old.shows(Detail::Artist) && old.shows(Detail::Album));
+        let old: Details =
+            serde_json::from_value(json!({"source": true, "artist": false, "new": true})).unwrap();
+        assert!(
+            old.shows(Detail::Source) && !old.shows(Detail::Artist) && old.shows(Detail::Album)
+        );
         assert_eq!(old.0.len(), Details::default().0.len());
 
-        let odd: Details =
-            serde_json::from_value(json!([{"detail": "mood", "shown": true}, {"detail": "year", "shown": false}, 3]))
-                .unwrap();
-        assert_eq!(odd.0[0], Choice { detail: Detail::Year, shown: false });
+        let odd: Details = serde_json::from_value(
+            json!([{"detail": "mood", "shown": true}, {"detail": "year", "shown": false}, 3]),
+        )
+        .unwrap();
+        assert_eq!(
+            odd.0[0],
+            Choice {
+                detail: Detail::Year,
+                shown: false
+            }
+        );
         assert_eq!(odd.0.len(), Details::default().0.len());
-        assert_eq!(serde_json::from_value::<Details>(json!("?")).unwrap(), Details::default());
+        assert_eq!(
+            serde_json::from_value::<Details>(json!("?")).unwrap(),
+            Details::default()
+        );
     }
 
     #[test]
     fn an_item_outside_the_library_names_its_provider() {
-        let mut rows = Rows { details: json!([{"detail": "source", "shown": true}]).into(), ..Rows::default() };
-        let item = Item::parse(&json!({"name": "X", "media_type": "album", "provider": "qobuz"})).unwrap();
-        assert_eq!(rows.item(&item, false), "X, qobuz", "the ID, while the name isn't known");
-        rows.read_sources(&json!([{"instance_id": "qobuz--1", "domain": "qobuz", "name": "Qobuz"}]));
+        let mut rows = Rows {
+            details: json!([{"detail": "source", "shown": true}]).into(),
+            ..Rows::default()
+        };
+        let item =
+            Item::parse(&json!({"name": "X", "media_type": "album", "provider": "qobuz"})).unwrap();
+        assert_eq!(
+            rows.item(&item, false),
+            "X, qobuz",
+            "the ID, while the name isn't known"
+        );
+        rows.read_sources(
+            &json!([{"instance_id": "qobuz--1", "domain": "qobuz", "name": "Qobuz"}]),
+        );
         assert_eq!(rows.item(&item, false), "X, Qobuz");
     }
 }

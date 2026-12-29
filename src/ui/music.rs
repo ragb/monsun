@@ -10,9 +10,9 @@ use serde_json::{Value, json};
 use wx_utils::tasks::{sleep, spawn_for};
 use wxdragon::prelude::*;
 
-use super::{App, MUSIC, PLAYERS, QUEUE};
 use super::choosers::one_of;
 use super::commands as id;
+use super::{App, MUSIC, PLAYERS, QUEUE};
 use crate::library::{self, Entry, Listing, PAGE, Part, Query, Source};
 use crate::model::{Item, MediaType, Player};
 use crate::order::Order;
@@ -148,7 +148,9 @@ fn keys(entries: &[Entry]) -> Vec<String> {
 /// Whether a name starts with typed letters, with or without its article.
 fn starts_with(name: &str, typed: &str) -> bool {
     let name = name.to_lowercase();
-    let bare = ["the ", "an ", "a "].iter().find_map(|article| name.strip_prefix(article));
+    let bare = ["the ", "an ", "a "]
+        .iter()
+        .find_map(|article| name.strip_prefix(article));
     name.starts_with(typed) || bare.is_some_and(|name| name.starts_with(typed))
 }
 
@@ -160,12 +162,34 @@ impl MusicPage {
         let search_row = Panel::builder(&panel).build();
         let label = |text: &str| StaticText::builder(&search_row).with_label(text).build();
         let fields = BoxSizer::builder(Orientation::Horizontal).build();
-        fields.add(&label("&Search for:"), 0, SizerFlag::AlignCenterVertical | SizerFlag::Right, gap);
-        let search = TextCtrl::builder(&search_row).with_style(TextCtrlStyle::ProcessEnter).build();
-        fields.add(&search, 1, SizerFlag::AlignCenterVertical | SizerFlag::Right, gap);
-        fields.add(&label("&Kind:"), 0, SizerFlag::AlignCenterVertical | SizerFlag::Right, gap);
+        fields.add(
+            &label("&Search for:"),
+            0,
+            SizerFlag::AlignCenterVertical | SizerFlag::Right,
+            gap,
+        );
+        let search = TextCtrl::builder(&search_row)
+            .with_style(TextCtrlStyle::ProcessEnter)
+            .build();
+        fields.add(
+            &search,
+            1,
+            SizerFlag::AlignCenterVertical | SizerFlag::Right,
+            gap,
+        );
+        fields.add(
+            &label("&Kind:"),
+            0,
+            SizerFlag::AlignCenterVertical | SizerFlag::Right,
+            gap,
+        );
         let kind = Choice::builder(&search_row)
-            .with_choices(SEARCH_KINDS.iter().map(|(name, _)| (*name).to_owned()).collect())
+            .with_choices(
+                SEARCH_KINDS
+                    .iter()
+                    .map(|(name, _)| (*name).to_owned())
+                    .collect(),
+            )
             .with_selection(Some(0))
             .build();
         fields.add(&kind, 0, SizerFlag::AlignCenterVertical, 0);
@@ -174,9 +198,18 @@ impl MusicPage {
 
         let filter_row = Panel::builder(&panel).build();
         let fields = BoxSizer::builder(Orientation::Horizontal).build();
-        let label = StaticText::builder(&filter_row).with_label("&Filter:").build();
-        fields.add(&label, 0, SizerFlag::AlignCenterVertical | SizerFlag::Right, gap);
-        let filter = TextCtrl::builder(&filter_row).with_style(TextCtrlStyle::ProcessEnter).build();
+        let label = StaticText::builder(&filter_row)
+            .with_label("&Filter:")
+            .build();
+        fields.add(
+            &label,
+            0,
+            SizerFlag::AlignCenterVertical | SizerFlag::Right,
+            gap,
+        );
+        let filter = TextCtrl::builder(&filter_row)
+            .with_style(TextCtrlStyle::ProcessEnter)
+            .build();
         fields.add(&filter, 1, SizerFlag::AlignCenterVertical, 0);
         filter_row.set_sizer(fields, true);
         filter_row.show(false);
@@ -222,7 +255,9 @@ impl MusicPage {
         });
         let weak = Rc::downgrade(app);
         page.search_row.on_char_hook(move |event| {
-            let WindowEventData::Keyboard(key) = &event else { return };
+            let WindowEventData::Keyboard(key) = &event else {
+                return;
+            };
             if key.get_key_code() == Some(WXK_ESCAPE)
                 && let Some(app) = weak.upgrade()
             {
@@ -247,7 +282,9 @@ impl MusicPage {
         });
         let weak = Rc::downgrade(app);
         page.filter_row.on_char_hook(move |event| {
-            let WindowEventData::Keyboard(key) = &event else { return };
+            let WindowEventData::Keyboard(key) = &event else {
+                return;
+            };
             let escape = key.get_key_code() == Some(WXK_ESCAPE);
             event.skip(!escape);
             if let Some(app) = weak.upgrade().filter(|_| escape) {
@@ -256,9 +293,15 @@ impl MusicPage {
         });
         let weak = Rc::downgrade(app);
         page.list.on_key_down(move |event| {
-            let (Some(app), WindowEventData::Keyboard(key)) = (weak.upgrade(), event) else { return false };
+            let (Some(app), WindowEventData::Keyboard(key)) = (weak.upgrade(), event) else {
+                return false;
+            };
             let code = key.get_key_code().unwrap_or(0);
-            if key.alt_down() && !key.control_down() && !key.shift_down() && matches!(code, WXK_UP | WXK_DOWN) {
+            if key.alt_down()
+                && !key.control_down()
+                && !key.shift_down()
+                && matches!(code, WXK_UP | WXK_DOWN)
+            {
                 app.move_in_playlist(if code == WXK_UP { -1 } else { 1 });
                 return true;
             }
@@ -270,7 +313,9 @@ impl MusicPage {
                 WXK_RETURN | WXK_NUMPAD_ENTER => app.open_or_play(),
                 WXK_BACK => app.go_back(),
                 WXK_DELETE | WXK_NUMPAD_DELETE => match app.music.entry() {
-                    Some(Entry::Item(item)) if item.kind == MediaType::Playlist && item.in_library() => {
+                    Some(Entry::Item(item))
+                        if item.kind == MediaType::Playlist && item.in_library() =>
+                    {
                         app.command(id::IN_LIBRARY);
                     }
                     _ => app.command(id::REMOVE_FROM_PLAYLIST),
@@ -311,7 +356,11 @@ impl MusicPage {
                     }
                     let view = app.music.view.borrow();
                     if let Some(view) = &*view {
-                        append_item_commands(&menu, &item, Over::Music(&view.source, view.can_reorder()));
+                        append_item_commands(
+                            &menu,
+                            &item,
+                            Over::Music(&view.source, view.can_reorder()),
+                        );
                     }
                 }
                 Some(Entry::Link { .. } | Entry::Part { .. }) => {
@@ -333,18 +382,36 @@ impl MusicPage {
     /// The row the user is on.
     pub fn entry(&self) -> Option<Entry> {
         let index = self.list.selected_index()?;
-        self.view.borrow().as_ref()?.listing.entries.get(index).cloned()
+        self.view
+            .borrow()
+            .as_ref()?
+            .listing
+            .entries
+            .get(index)
+            .cloned()
     }
 
     fn editable_playlist(&self) -> Option<Item> {
-        self.view.borrow().as_ref()?.source.editable_playlist().cloned()
+        self.view
+            .borrow()
+            .as_ref()?
+            .source
+            .editable_playlist()
+            .cloned()
     }
 
     fn show(&self, view: View, select: Select<String>) {
         let mixed = view.source.mixed();
         let wording = self.rows.borrow();
-        let labels = view.listing.entries.iter().map(|e| e.label(&wording, mixed));
-        let rows = keys(&view.listing.entries).into_iter().zip(labels).collect();
+        let labels = view
+            .listing
+            .entries
+            .iter()
+            .map(|e| e.label(&wording, mixed));
+        let rows = keys(&view.listing.entries)
+            .into_iter()
+            .zip(labels)
+            .collect();
         drop(wording);
         let title = view.full_title();
         self.heading.set_label(&title.replace('&', "&&"));
@@ -355,7 +422,8 @@ impl MusicPage {
         }
         // Not changed under someone typing in it.
         let other_list = !self.showing(|s| *s == view.source);
-        if (other_list || !self.filter.has_focus()) && self.filter.get_value() != view.query.filter {
+        if (other_list || !self.filter.has_focus()) && self.filter.get_value() != view.query.filter
+        {
             self.filter.change_value(&view.query.filter);
         }
         self.show_filter(filters);
@@ -388,7 +456,10 @@ impl MusicPage {
     }
 
     fn is_filtered(&self) -> bool {
-        self.view.borrow().as_ref().is_some_and(|v| !v.query.filter.is_empty())
+        self.view
+            .borrow()
+            .as_ref()
+            .is_some_and(|v| !v.query.filter.is_empty())
     }
 
     /// Whether `test` is true of what the open list shows.
@@ -401,7 +472,17 @@ impl MusicPage {
         self.next_opening();
         self.history.borrow_mut().clear();
         let listing = Listing::whole(library::home());
-        self.show(View { title: HOME_TITLE.into(), source: Source::Home, query: Query::sorted(Order::Own), listing, letters: Vec::new(), row: None }, Select::Start);
+        self.show(
+            View {
+                title: HOME_TITLE.into(),
+                source: Source::Home,
+                query: Query::sorted(Order::Own),
+                listing,
+                letters: Vec::new(),
+                row: None,
+            },
+            Select::Start,
+        );
     }
 
     /// F6 and Tab stop here first while the search field is there.
@@ -432,7 +513,10 @@ pub fn append_item_commands(menu: &Menu, item: &Item, over: Over) {
         add(id::PLAY, "&Play\tCtrl+Enter");
         add(id::PLAY_NEXT, "Play &next\tCtrl+Shift+Enter");
         add(id::ADD_TO_QUEUE, "Add to the &queue\tShift+Enter");
-        if matches!(item.kind, MediaType::Track | MediaType::Artist | MediaType::Album | MediaType::Playlist) {
+        if matches!(
+            item.kind,
+            MediaType::Track | MediaType::Artist | MediaType::Album | MediaType::Playlist
+        ) {
             add(id::START_RADIO, "Start a &radio from it");
         }
         menu.append_separator();
@@ -440,7 +524,11 @@ pub fn append_item_commands(menu: &Menu, item: &Item, over: Over) {
     if item.kind == MediaType::Folder {
         return;
     }
-    let favorite = if item.favorite { "Remove from &favorites\tCtrl+D" } else { "Add to &favorites\tCtrl+D" };
+    let favorite = if item.favorite {
+        "Remove from &favorites\tCtrl+D"
+    } else {
+        "Add to &favorites\tCtrl+D"
+    };
     add(id::FAVORITE, favorite);
     let library = match item.kind {
         _ if !item.in_library() => "Add to the &library",
@@ -453,13 +541,23 @@ pub fn append_item_commands(menu: &Menu, item: &Item, over: Over) {
         add(id::RENAME, "Rena&me…");
     }
     if item.is_spoken() {
-        add(id::MARK_PLAYED, if item.fully_played { "Mark as unpla&yed" } else { "Mark as pla&yed" });
+        add(
+            id::MARK_PLAYED,
+            if item.fully_played {
+                "Mark as unpla&yed"
+            } else {
+                "Mark as pla&yed"
+            },
+        );
     }
     if item.kind == MediaType::Track {
         add(id::ADD_TO_PLAYLIST, "Add to a play&list…\tCtrl+L");
     }
     if matches!(over, Over::Music(source, _) if source.editable_playlist().is_some()) {
-        add(id::REMOVE_FROM_PLAYLIST, "Re&move from this playlist\tDelete");
+        add(
+            id::REMOVE_FROM_PLAYLIST,
+            "Re&move from this playlist\tDelete",
+        );
     }
     if matches!(over, Over::Music(_, true)) {
         add(id::MOVE_UP, "Move &up\tAlt+Up");
@@ -503,7 +601,8 @@ impl App {
     /// Escape in the search field: back to the list, and the field goes unless results are open.
     fn leave_search(&self) {
         self.music.list.set_focus();
-        self.music.show_search(self.music.showing(|s| matches!(s, Source::Search { .. })));
+        self.music
+            .show_search(self.music.showing(|s| matches!(s, Source::Search { .. })));
     }
 
     pub fn search(self: &Rc<Self>) {
@@ -516,7 +615,11 @@ impl App {
         let title = format!("Results for {text}");
         // Going back from the second search leads to where the first one started.
         let again = self.music.showing(|s| matches!(s, Source::Search { .. }));
-        self.open(Source::Search { text, kind }, &title, if again { Open::Instead } else { Open::Inside });
+        self.open(
+            Source::Search { text, kind },
+            &title,
+            if again { Open::Instead } else { Open::Inside },
+        );
     }
 
     pub fn open(self: &Rc<Self>, source: Source, title: &str, how: Open) {
@@ -527,19 +630,29 @@ impl App {
     /// How lists like `source` come unless the user asks for something else.
     fn query_of(&self, source: &Source) -> Query {
         let hide_played = self.config.borrow().hide_played && source.has_episodes();
-        Query { hide_played, ..Query::sorted(self.order_of(source)) }
+        Query {
+            hide_played,
+            ..Query::sorted(self.order_of(source))
+        }
     }
 
     /// The order the user chose for lists like `source`, or the usual one.
     fn order_of(&self, source: &Source) -> Order {
         let orders = source.orders();
         let config = self.config.borrow();
-        let chosen = source.order_key().and_then(|key| Order::from_id(config.orders.get(&key)?));
-        chosen.filter(|o| orders.contains(o)).or_else(|| orders.first().copied()).unwrap_or(Order::Own)
+        let chosen = source
+            .order_key()
+            .and_then(|key| Order::from_id(config.orders.get(&key)?));
+        chosen
+            .filter(|o| orders.contains(o))
+            .or_else(|| orders.first().copied())
+            .unwrap_or(Order::Own)
     }
 
     fn open_in(self: &Rc<Self>, source: Source, query: Query, title: &str, how: Open) {
-        let Some(client) = self.client() else { return self.report("Not connected") };
+        let Some(client) = self.client() else {
+            return self.report("Not connected");
+        };
         let opening = self.music.next_opening();
         self.status(&format!("Loading {title}…"));
         let title = title.to_owned();
@@ -566,7 +679,14 @@ impl App {
             }
             let count = listing.entries.len();
             let long = listing.next.is_some();
-            let view = View { title, source, query, listing, letters: Vec::new(), row: None };
+            let view = View {
+                title,
+                source,
+                query,
+                listing,
+                letters: Vec::new(),
+                row: None,
+            };
             let title = view.full_title();
             let more = if long { " or more" } else { "" };
             let summary = match count {
@@ -575,7 +695,11 @@ impl App {
                 _ => format!("{title}: {count}{more} items"),
             };
             // The usual order goes without saying, unless it was just asked for.
-            let usual = view.source.orders().first().is_none_or(|usual| *usual == view.query.order);
+            let usual = view
+                .source
+                .orders()
+                .first()
+                .is_none_or(|usual| *usual == view.query.order);
             let summary = if count > 1 && (!usual || how == Open::Sorted) {
                 format!("{summary}, {}", view.query.order.sorted())
             } else {
@@ -585,7 +709,8 @@ impl App {
             if long {
                 app.read_letters();
             }
-            if count > 0 && page.in_search() && page.showing(|s| matches!(s, Source::Search { .. })) {
+            if count > 0 && page.in_search() && page.showing(|s| matches!(s, Source::Search { .. }))
+            {
                 // Found something, so on to it. Otherwise the user can change what they typed.
                 page.list.set_focus();
             }
@@ -600,7 +725,11 @@ impl App {
     /// Reads the next page once the user nears the end of the list.
     fn load_more(self: &Rc<Self>) {
         let page = &self.music;
-        if page.list.selected_index().is_some_and(|i| i + AHEAD >= page.list.len()) {
+        if page
+            .list
+            .selected_index()
+            .is_some_and(|i| i + AHEAD >= page.list.len())
+        {
             self.load_until(0);
         }
     }
@@ -608,8 +737,13 @@ impl App {
     /// Reads on, a page or as far as row `row` and a page after it.
     fn load_until(self: &Rc<Self>, row: usize) {
         let page = &self.music;
-        let next = page.view.borrow().as_ref().and_then(|v| Some((v.source.clone(), v.query.clone(), v.listing.next?)));
-        let (false, Some((source, query, offset)), Some(client)) = (page.loading_more.get(), next, self.client())
+        let next = page
+            .view
+            .borrow()
+            .as_ref()
+            .and_then(|v| Some((v.source.clone(), v.query.clone(), v.listing.next?)));
+        let (false, Some((source, query, offset)), Some(client)) =
+            (page.loading_more.get(), next, self.client())
         else {
             return;
         };
@@ -630,7 +764,9 @@ impl App {
                     return app.report(&format!("Cannot read more: {e}"));
                 }
             };
-            let Some(mut view) = page.view.take() else { return };
+            let Some(mut view) = page.view.take() else {
+                return;
+            };
             view.listing.entries.extend(listing.entries);
             view.listing.next = listing.next;
             page.show(view, Select::Keep);
@@ -643,15 +779,25 @@ impl App {
     /// Asks where the letters start in the long list that's open.
     fn read_letters(self: &Rc<Self>) {
         let opening = self.music.openings.get();
-        let view = self.music.view.borrow().as_ref().map(|v| (v.source.clone(), v.query.clone()));
-        let (Some((source, query)), Some(client)) = (view, self.client()) else { return };
-        self.work(async move { library::letters(&client, &source, &query).await }, move |app, letters| {
-            if app.music.openings.get() == opening
-                && let Some(view) = &mut *app.music.view.borrow_mut()
-            {
-                view.letters = letters;
-            }
-        });
+        let view = self
+            .music
+            .view
+            .borrow()
+            .as_ref()
+            .map(|v| (v.source.clone(), v.query.clone()));
+        let (Some((source, query)), Some(client)) = (view, self.client()) else {
+            return;
+        };
+        self.work(
+            async move { library::letters(&client, &source, &query).await },
+            move |app, letters| {
+                if app.music.openings.get() == opening
+                    && let Some(view) = &mut *app.music.view.borrow_mut()
+                {
+                    view.letters = letters;
+                }
+            },
+        );
     }
 
     /// Takes a letter typed in the list if it leads to rows that weren't read yet. The list
@@ -669,13 +815,22 @@ impl App {
         });
         if !going_on {
             page.typed.take();
-            let start = if letter.is_ascii_alphabetic() { letter.to_ascii_uppercase() } else { '#' };
+            let start = if letter.is_ascii_alphabetic() {
+                letter.to_ascii_uppercase()
+            } else {
+                '#'
+            };
             let row = page.view.borrow().as_ref().and_then(|v| {
                 let row = v.letters.iter().find(|(l, _)| *l == start)?.1;
                 (row >= v.listing.next?).then_some(row)
             });
             let Some(row) = row else { return false };
-            page.typed.replace(Some(Typed { text: letter.into(), at: Instant::now(), row, waiting: true }));
+            page.typed.replace(Some(Typed {
+                text: letter.into(),
+                at: Instant::now(),
+                row,
+                waiting: true,
+            }));
             self.status("Loading…");
         }
         self.find_typed();
@@ -685,7 +840,14 @@ impl App {
     /// Goes to the row that was typed for, reading up to it first.
     fn find_typed(self: &Rc<Self>) {
         let page = &self.music;
-        let Some((text, row)) = page.typed.borrow().as_ref().map(|t| (t.text.clone(), t.row)) else { return };
+        let Some((text, row)) = page
+            .typed
+            .borrow()
+            .as_ref()
+            .map(|t| (t.text.clone(), t.row))
+        else {
+            return;
+        };
         let found = page.view.borrow().as_ref().map(|view| {
             let entries = &view.listing.entries;
             if row >= entries.len() && view.listing.next.is_some() {
@@ -695,10 +857,13 @@ impl App {
             let start = row.min(entries.len());
             let found = entries[start..].iter().position(matches).map(|i| start + i);
             // The first letter's rows may be there under another one: "The Beatles" for B.
-            found.or((text.len() == 1).then_some(start)).and_then(|i| keys(entries).into_iter().nth(i)).or_else(|| {
-                // Nothing has all the letters, so the user stays.
-                page.list.selected()
-            })
+            found
+                .or((text.len() == 1).then_some(start))
+                .and_then(|i| keys(entries).into_iter().nth(i))
+                .or_else(|| {
+                    // Nothing has all the letters, so the user stays.
+                    page.list.selected()
+                })
         });
         match found {
             None => {}
@@ -731,7 +896,10 @@ impl App {
         let weak = Rc::downgrade(self);
         spawn_for(&self.frame, async move {
             sleep(SETTLE).await;
-            if let Some(app) = weak.upgrade().filter(|app| app.music.filter_changes.get() == this) {
+            if let Some(app) = weak
+                .upgrade()
+                .filter(|app| app.music.filter_changes.get() == this)
+            {
                 app.filter_now();
             }
         });
@@ -739,10 +907,19 @@ impl App {
 
     /// Reads the open list again if the filter's field says something else than before.
     fn filter_now(self: &Rc<Self>) {
-        self.music.filter_changes.set(self.music.filter_changes.get() + 1);
+        self.music
+            .filter_changes
+            .set(self.music.filter_changes.get() + 1);
         let filter = self.music.filter.get_value().trim().to_owned();
-        let view = self.music.view.borrow().as_ref().map(|v| (v.source.clone(), v.query.clone(), v.title.clone()));
-        if let Some((source, query, title)) = view.filter(|(source, query, _)| source.filters() && query.filter != filter) {
+        let view = self
+            .music
+            .view
+            .borrow()
+            .as_ref()
+            .map(|v| (v.source.clone(), v.query.clone(), v.title.clone()));
+        if let Some((source, query, title)) =
+            view.filter(|(source, query, _)| source.filters() && query.filter != filter)
+        {
             self.open_in(source, Query { filter, ..query }, &title, Open::Filtered);
         } else if self.music.in_filter() {
             // Back to what it was before the last letters were answered.
@@ -767,7 +944,11 @@ impl App {
         };
         self.save();
         self.refresh_menu();
-        self.report(if hide { "Played episodes are hidden" } else { "Played episodes are shown" });
+        self.report(if hide {
+            "Played episodes are hidden"
+        } else {
+            "Played episodes are shown"
+        });
         if self.music.showing(Source::has_episodes) {
             self.refresh_music();
         }
@@ -788,8 +969,15 @@ impl App {
     }
 
     pub fn refresh_music(self: &Rc<Self>) {
-        let view = self.music.view.borrow().as_ref().map(|v| (v.source.clone(), v.query.clone(), v.title.clone()));
-        if let Some((source, mut query, title)) = view.filter(|(source, ..)| *source != Source::Home) {
+        let view = self
+            .music
+            .view
+            .borrow()
+            .as_ref()
+            .map(|v| (v.source.clone(), v.query.clone(), v.title.clone()));
+        if let Some((source, mut query, title)) =
+            view.filter(|(source, ..)| *source != Source::Home)
+        {
             query.hide_played = self.query_of(&source).hide_played;
             self.open_in(source, query, &title, Open::Again);
         }
@@ -797,14 +985,30 @@ impl App {
 
     /// Asks what order the open list should have, and remembers it for lists like it.
     pub fn sort_music(self: &Rc<Self>) {
-        let view = self.music.view.borrow().as_ref().map(|v| (v.source.clone(), v.query.clone(), v.title.clone()));
-        let orders = view.as_ref().map_or(&[][..], |(source, ..)| source.orders());
-        let Some((source, query, title)) = view.filter(|_| self.pages.open() == MUSIC && !orders.is_empty()) else {
+        let view = self
+            .music
+            .view
+            .borrow()
+            .as_ref()
+            .map(|v| (v.source.clone(), v.query.clone(), v.title.clone()));
+        let orders = view
+            .as_ref()
+            .map_or(&[][..], |(source, ..)| source.orders());
+        let Some((source, query, title)) =
+            view.filter(|_| self.pages.open() == MUSIC && !orders.is_empty())
+        else {
             return self.report("This list can't be sorted");
         };
         let rows: Vec<_> = orders.iter().map(|o| o.label().to_owned()).collect();
         let now = orders.iter().position(|o| *o == query.order).unwrap_or(0);
-        let Some(chosen) = one_of(&self.frame, &format!("Sort {title}"), "Sort &by:", "&Sort", &rows, now) else {
+        let Some(chosen) = one_of(
+            &self.frame,
+            &format!("Sort {title}"),
+            "Sort &by:",
+            "&Sort",
+            &rows,
+            now,
+        ) else {
             return;
         };
         let chosen = orders[chosen];
@@ -821,15 +1025,30 @@ impl App {
             drop(config);
             self.save();
         }
-        self.open_in(source, Query { order: chosen, ..query }, &title, Open::Sorted);
+        self.open_in(
+            source,
+            Query {
+                order: chosen,
+                ..query
+            },
+            &title,
+            Open::Sorted,
+        );
     }
 
     /// Enter: goes into what has something inside, and plays the rest.
     pub fn open_or_play(self: &Rc<Self>) {
         match self.music.entry() {
-            Some(Entry::Part { part: Part::Search, .. }) => self.start_search(),
-            Some(Entry::Part { part: Part::Queue, .. }) => self.show_page(QUEUE),
-            Some(Entry::Part { part: Part::Players, .. }) => self.show_page(PLAYERS),
+            Some(Entry::Part {
+                part: Part::Search, ..
+            }) => self.start_search(),
+            Some(Entry::Part {
+                part: Part::Queue, ..
+            }) => self.show_page(QUEUE),
+            Some(Entry::Part {
+                part: Part::Players,
+                ..
+            }) => self.show_page(PLAYERS),
             Some(Entry::Link { title, source }) => self.open(source, &title, Open::Inside),
             Some(Entry::Item(item)) if item.kind == MediaType::Folder => {
                 self.open(Source::Browse(item.path.clone()), &item.name, Open::Inside);
@@ -854,7 +1073,11 @@ impl App {
 
     pub fn open_item(self: &Rc<Self>, item: &Item) {
         self.show_page(MUSIC);
-        self.open(Source::Inside(Box::new(item.clone())), &item.title(), Open::Inside);
+        self.open(
+            Source::Inside(Box::new(item.clone())),
+            &item.title(),
+            Open::Inside,
+        );
     }
 
     /// The item a command is about: the row the user is on, in the page that's open.
@@ -870,10 +1093,13 @@ impl App {
     /// Plays `item` on the selected player. Without an `option`, the server does with the
     /// queue what the user has set there for that kind of item.
     pub fn play_media(self: &Rc<Self>, item: &Item, option: Option<&str>, more: Value, name: &str) {
-        let Some(player) = self.selected() else { return self.report("No player to play it on") };
+        let Some(player) = self.selected() else {
+            return self.report("No player to play it on");
+        };
         let queue = {
             let live = self.live.borrow();
-            live.queue_of(&player).map_or_else(|| live.leader(&player).id.clone(), |q| q.id.clone())
+            live.queue_of(&player)
+                .map_or_else(|| live.leader(&player).id.clone(), |q| q.id.clone())
         };
         let mut args = json!({ "queue_id": queue, "media": item.uri });
         if let Some(option) = option {
@@ -899,10 +1125,20 @@ impl App {
     }
 
     pub fn toggle_favorite(self: &Rc<Self>) {
-        let Some(item) = self.item_meant() else { return self.report("Choose an item first") };
+        let Some(item) = self.item_meant() else {
+            return self.report("Choose an item first");
+        };
         let favorite = !item.favorite;
-        let done = if favorite { "Added to favorites" } else { "Removed from favorites" };
-        self.change("music/favorites/set_item", json!({ "item": item.uri, "favorite": favorite }), done);
+        let done = if favorite {
+            "Added to favorites"
+        } else {
+            "Removed from favorites"
+        };
+        self.change(
+            "music/favorites/set_item",
+            json!({ "item": item.uri, "favorite": favorite }),
+            done,
+        );
     }
 
     /// Adds what `player` plays to the favorites. The server knows the song on many radio
@@ -915,48 +1151,74 @@ impl App {
             let song = leader.artist.as_ref().and_then(|_| leader.now_playing());
             (live.queue_of(player).and_then(|q| q.current.clone()), song)
         };
-        self.ask("players/currently_playing_track", json!({ "player_id": player.id }), move |app, answer| {
-            let item = match answer {
-                Ok(track) => Item::parse(&track).or_else(|| playing.clone().filter(|i| i.kind != MediaType::Radio)),
-                Err(e) => return app.report(&format!("Cannot read what's playing: {e}")),
-            };
-            let Some(item) = item else {
-                return app.report(&match (playing, song) {
-                    (None, _) => "Nothing playing".into(),
-                    (_, Some(song)) => format!("Cannot find {song} in your music services"),
-                    _ => "The station doesn't say which song is playing".into(),
-                });
-            };
-            let name = match item.artists.first() {
-                Some(artist) => format!("{} by {}", item.title(), artist.name),
-                None => item.title(),
-            };
-            if item.favorite {
-                return app.report(&format!("Already a favorite: {name}"));
-            }
-            app.ask("music/favorites/set_item", json!({ "item": item.uri, "favorite": true }), move |app, answer| {
-                app.report(&match answer {
-                    Ok(_) => format!("Added to favorites: {name}"),
-                    Err(e) => format!("Cannot add it to favorites: {e}"),
-                });
-            });
-        });
+        self.ask(
+            "players/currently_playing_track",
+            json!({ "player_id": player.id }),
+            move |app, answer| {
+                let item = match answer {
+                    Ok(track) => Item::parse(&track)
+                        .or_else(|| playing.clone().filter(|i| i.kind != MediaType::Radio)),
+                    Err(e) => return app.report(&format!("Cannot read what's playing: {e}")),
+                };
+                let Some(item) = item else {
+                    return app.report(&match (playing, song) {
+                        (None, _) => "Nothing playing".into(),
+                        (_, Some(song)) => format!("Cannot find {song} in your music services"),
+                        _ => "The station doesn't say which song is playing".into(),
+                    });
+                };
+                let name = match item.artists.first() {
+                    Some(artist) => format!("{} by {}", item.title(), artist.name),
+                    None => item.title(),
+                };
+                if item.favorite {
+                    return app.report(&format!("Already a favorite: {name}"));
+                }
+                app.ask(
+                    "music/favorites/set_item",
+                    json!({ "item": item.uri, "favorite": true }),
+                    move |app, answer| {
+                        app.report(&match answer {
+                            Ok(_) => format!("Added to favorites: {name}"),
+                            Err(e) => format!("Cannot add it to favorites: {e}"),
+                        });
+                    },
+                );
+            },
+        );
     }
 
     pub fn toggle_library(self: &Rc<Self>) {
-        let Some(item) = self.item_meant() else { return self.report("Choose an item first") };
+        let Some(item) = self.item_meant() else {
+            return self.report("Choose an item first");
+        };
         if !item.in_library() {
-            return self.change("music/library/add_item", json!({ "item": item.uri }), "Added to the library");
+            return self.change(
+                "music/library/add_item",
+                json!({ "item": item.uri }),
+                "Added to the library",
+            );
         }
         let own = item.is_own_playlist();
         let question = if own {
-            format!("Delete the playlist \"{}\"? This can't be undone.", item.name)
+            format!(
+                "Delete the playlist \"{}\"? This can't be undone.",
+                item.name
+            )
         } else {
             format!("Remove \"{}\" from your library?", item.name)
         };
         if self.confirm(question, crate::APP_NAME) {
             let args = json!({ "media_type": item.kind.id(), "library_item_id": item.item_id });
-            self.change("music/library/remove_item", args, if own { "Deleted" } else { "Removed from the library" });
+            self.change(
+                "music/library/remove_item",
+                args,
+                if own {
+                    "Deleted"
+                } else {
+                    "Removed from the library"
+                },
+            );
         }
     }
 
@@ -972,66 +1234,110 @@ impl App {
     }
 
     pub fn add_to_playlist(self: &Rc<Self>) {
-        let Some(item) = self.item_meant() else { return self.report("Choose a track first") };
+        let Some(item) = self.item_meant() else {
+            return self.report("Choose a track first");
+        };
         if item.kind != MediaType::Track {
             return self.report("Only tracks can be added to playlists");
         }
-        self.ask("music/playlists/library_items", json!({ "limit": 1000 }), move |app, answer| {
-            let playlists = match answer {
-                Ok(list) => Item::parse_list(&list).into_iter().filter(|p| p.editable).collect::<Vec<_>>(),
-                Err(e) => return app.report(&format!("Cannot read your playlists: {e}")),
-            };
-            let mut rows = vec!["New playlist…".to_owned()];
-            rows.extend(playlists.iter().map(Item::title));
-            let title = format!("Add {} to a playlist", item.name);
-            let Some(chosen) = one_of(&app.frame, &title, "&Playlist:", "&Add", &rows, 0) else { return };
-            let add = move |app: &Rc<Self>, playlist: &Item| {
-                let args = json!({ "db_playlist_id": playlist.item_id, "uris": [item.uri] });
-                app.change("music/playlists/add_playlist_tracks", args, "Added to the playlist");
-            };
-            if chosen > 0 {
-                return add(app, &playlists[chosen - 1]);
-            }
-            let Some(name) = wx_utils::prompt_text(&app.frame, "Playlist &name:", "New playlist") else { return };
-            app.ask("music/playlists/create_playlist", json!({ "name": name }), move |app, answer| {
-                match answer.map(|p| Item::parse(&p)) {
-                    Ok(Some(playlist)) => add(app, &playlist),
-                    Ok(None) => app.report("Cannot make the playlist"),
-                    Err(e) => app.report(&format!("Cannot make the playlist: {e}")),
+        self.ask(
+            "music/playlists/library_items",
+            json!({ "limit": 1000 }),
+            move |app, answer| {
+                let playlists = match answer {
+                    Ok(list) => Item::parse_list(&list)
+                        .into_iter()
+                        .filter(|p| p.editable)
+                        .collect::<Vec<_>>(),
+                    Err(e) => return app.report(&format!("Cannot read your playlists: {e}")),
+                };
+                let mut rows = vec!["New playlist…".to_owned()];
+                rows.extend(playlists.iter().map(Item::title));
+                let title = format!("Add {} to a playlist", item.name);
+                let Some(chosen) = one_of(&app.frame, &title, "&Playlist:", "&Add", &rows, 0)
+                else {
+                    return;
+                };
+                let add = move |app: &Rc<Self>, playlist: &Item| {
+                    let args = json!({ "db_playlist_id": playlist.item_id, "uris": [item.uri] });
+                    app.change(
+                        "music/playlists/add_playlist_tracks",
+                        args,
+                        "Added to the playlist",
+                    );
+                };
+                if chosen > 0 {
+                    return add(app, &playlists[chosen - 1]);
                 }
-            });
-        });
+                let Some(name) =
+                    wx_utils::prompt_text(&app.frame, "Playlist &name:", "New playlist")
+                else {
+                    return;
+                };
+                app.ask(
+                    "music/playlists/create_playlist",
+                    json!({ "name": name }),
+                    move |app, answer| match answer.map(|p| Item::parse(&p)) {
+                        Ok(Some(playlist)) => add(app, &playlist),
+                        Ok(None) => app.report("Cannot make the playlist"),
+                        Err(e) => app.report(&format!("Cannot make the playlist: {e}")),
+                    },
+                );
+            },
+        );
     }
 
     pub fn remove_from_playlist(self: &Rc<Self>) {
-        let (Some(playlist), Some(item)) = (self.music.editable_playlist(), self.item_meant()) else {
+        let (Some(playlist), Some(item)) = (self.music.editable_playlist(), self.item_meant())
+        else {
             return self.report("Open one of your playlists and choose a track first");
         };
         if self.music.moving.borrow().is_some() {
             return self.report("The last move isn't done yet");
         }
-        let Some(position) = item.position else { return self.report("Its place in the playlist is not known") };
+        let Some(position) = item.position else {
+            return self.report("Its place in the playlist is not known");
+        };
         let question = format!("Remove \"{}\" from \"{}\"?", item.name, playlist.name);
         if self.confirm(question, crate::APP_NAME) {
             let args = json!({ "db_playlist_id": playlist.item_id, "positions_to_remove": [position], "uris": [item.uri] });
-            self.change("music/playlists/remove_playlist_tracks", args, "Removed from the playlist");
+            self.change(
+                "music/playlists/remove_playlist_tracks",
+                args,
+                "Removed from the playlist",
+            );
         }
     }
 
     /// Moves the track the user is on up or down in its playlist.
     pub fn move_in_playlist(self: &Rc<Self>, by: isize) {
         let page = &self.music;
-        let can = page.view.borrow().as_ref().map(|v| (v.source.editable_playlist().cloned(), v.can_reorder()));
+        let can = page
+            .view
+            .borrow()
+            .as_ref()
+            .map(|v| (v.source.editable_playlist().cloned(), v.can_reorder()));
         let playlist = match can {
             Some((Some(playlist), true)) if self.pages.open() == MUSIC => playlist,
             Some((Some(_), false)) => {
-                return self.report("Tracks can only be moved in the playlist's own order, with no filter");
+                return self.report(
+                    "Tracks can only be moved in the playlist's own order, with no filter",
+                );
             }
             _ => return self.report("Tracks can only be moved in your own playlists"),
         };
-        let Some(index) = page.list.selected_index() else { return };
-        let Some(Entry::Item(item)) = page.entry() else { return };
-        if page.moving.borrow().as_ref().is_some_and(|m| m.uri != item.uri || Some(m.to) != item.position) {
+        let Some(index) = page.list.selected_index() else {
+            return;
+        };
+        let Some(Entry::Item(item)) = page.entry() else {
+            return;
+        };
+        if page
+            .moving
+            .borrow()
+            .as_ref()
+            .is_some_and(|m| m.uri != item.uri || Some(m.to) != item.position)
+        {
             return self.report("The last move isn't done yet");
         }
         // Shown right away: some music services take seconds.
@@ -1039,9 +1345,13 @@ impl App {
             let mut view = page.view.borrow_mut();
             let entries = view.as_mut().map(|v| &mut v.listing.entries);
             entries.and_then(|entries| {
-                let to = index.checked_add_signed(by).filter(|to| *to < entries.len())?;
+                let to = index
+                    .checked_add_signed(by)
+                    .filter(|to| *to < entries.len())?;
                 let places = [index, to].map(|i| entries[i].item().and_then(|i| i.position));
-                let (Some(from_place), Some(to_place)) = (places[0], places[1]) else { return None };
+                let (Some(from_place), Some(to_place)) = (places[0], places[1]) else {
+                    return None;
+                };
                 entries.swap(index, to);
                 for (i, place) in [(index, from_place), (to, to_place)] {
                     if let Entry::Item(item) = &mut entries[i] {
@@ -1051,14 +1361,25 @@ impl App {
                 Some((from_place, to_place))
             })
         };
-        let Some((from, to)) = moved else { return self.speech.say("Cannot move further") };
+        let Some((from, to)) = moved else {
+            return self.speech.say("Cannot move further");
+        };
         page.reword();
         self.speech.say(&format!("Moved to {to}"));
         let opening = page.openings.get();
         let mut moving = page.moving.borrow_mut();
         match &mut *moving {
             Some(moving) => moving.to = to,
-            None => *moving = Some(Moving { playlist, uri: item.uri, from, to, opening, sending: false }),
+            None => {
+                *moving = Some(Moving {
+                    playlist,
+                    uri: item.uri,
+                    from,
+                    to,
+                    opening,
+                    sending: false,
+                })
+            }
         }
         drop(moving);
         let this = page.moves.get() + 1;
@@ -1075,7 +1396,9 @@ impl App {
     /// Tells the server where the track went. It takes one move at a time.
     fn send_move(self: &Rc<Self>) {
         let mut moving = self.music.moving.borrow_mut();
-        let Some(now) = moving.as_mut().filter(|m| !m.sending) else { return };
+        let Some(now) = moving.as_mut().filter(|m| !m.sending) else {
+            return;
+        };
         if now.from == now.to {
             *moving = None;
             return;
@@ -1090,7 +1413,11 @@ impl App {
             self.music.moving.take();
             return self.report("Not connected");
         };
-        let work = async move { client.call("music/playlists/move_playlist_tracks", args).await };
+        let work = async move {
+            client
+                .call("music/playlists/move_playlist_tracks", args)
+                .await
+        };
         self.work(work, move |app, answer| {
             let mut moving = app.music.moving.borrow_mut();
             let Some(now) = moving.as_mut() else { return };
@@ -1105,7 +1432,10 @@ impl App {
             // What was read in between may have it at its old place.
             let stale = done.is_some_and(|m| {
                 m.opening != app.music.openings.get()
-                    && app.music.showing(|s| s.editable_playlist().is_some_and(|p| p.uri == m.playlist.uri))
+                    && app.music.showing(|s| {
+                        s.editable_playlist()
+                            .is_some_and(|p| p.uri == m.playlist.uri)
+                    })
             });
             if let Err(e) = &answer {
                 app.report(&format!("Cannot move it: {e}"));
@@ -1117,13 +1447,17 @@ impl App {
     }
 
     pub fn rename_playlist(self: &Rc<Self>) {
-        let Some(item) = self.item_meant().filter(|i| i.is_own_playlist() && i.editable) else {
+        let Some(item) = self
+            .item_meant()
+            .filter(|i| i.is_own_playlist() && i.editable)
+        else {
             return self.report("Only playlists made in Music Assistant can be renamed");
         };
-        let dialog = TextEntryDialog::builder(&self.frame, "Playlist &name:", "Rename the playlist")
-            .with_default_value(&item.name)
-            .with_style(TextEntryDialogStyle::Default | TextEntryDialogStyle::ProcessEnter)
-            .build();
+        let dialog =
+            TextEntryDialog::builder(&self.frame, "Playlist &name:", "Rename the playlist")
+                .with_default_value(&item.name)
+                .with_style(TextEntryDialogStyle::Default | TextEntryDialogStyle::ProcessEnter)
+                .build();
         let accepted = dialog.show_modal() == ID_OK;
         let name = dialog.get_value().unwrap_or_default().trim().to_owned();
         dialog.destroy();
@@ -1135,16 +1469,21 @@ impl App {
             "item_id": item.item_id, "provider_instance_id_or_domain": item.provider, "allow_update_metadata": false,
         });
         // The server takes the whole playlist, so with everything else as it is.
-        self.ask("music/playlists/get", args, move |app, answer| match answer {
-            Ok(mut playlist) if playlist.is_object() => {
-                playlist["name"] = name.into();
-                playlist["sort_name"] = Value::Null;
-                let args = json!({ "item_id": item.item_id, "update": playlist, "overwrite": true });
-                app.change("music/playlists/update", args, "Renamed");
-            }
-            Ok(_) => app.report("The playlist is not there any more"),
-            Err(e) => app.report(&format!("Cannot rename it: {e}")),
-        });
+        self.ask(
+            "music/playlists/get",
+            args,
+            move |app, answer| match answer {
+                Ok(mut playlist) if playlist.is_object() => {
+                    playlist["name"] = name.into();
+                    playlist["sort_name"] = Value::Null;
+                    let args =
+                        json!({ "item_id": item.item_id, "update": playlist, "overwrite": true });
+                    app.change("music/playlists/update", args, "Renamed");
+                }
+                Ok(_) => app.report("The playlist is not there any more"),
+                Err(e) => app.report(&format!("Cannot rename it: {e}")),
+            },
+        );
     }
 
     pub fn toggle_played(self: &Rc<Self>) {
@@ -1164,14 +1503,20 @@ impl App {
 
     pub fn go_to_artist(self: &Rc<Self>) {
         match self.item_meant().and_then(|i| i.artists.first().cloned()) {
-            Some(artist) => self.open_item(&Item { kind: MediaType::Artist, ..artist }),
+            Some(artist) => self.open_item(&Item {
+                kind: MediaType::Artist,
+                ..artist
+            }),
             None => self.report("It has no artist"),
         }
     }
 
     pub fn go_to_album(self: &Rc<Self>) {
         match self.item_meant().and_then(|i| i.album) {
-            Some(album) => self.open_item(&Item { kind: MediaType::Album, ..*album }),
+            Some(album) => self.open_item(&Item {
+                kind: MediaType::Album,
+                ..*album
+            }),
             None => self.report("It has no album"),
         }
     }
@@ -1199,7 +1544,8 @@ mod tests {
 
     #[test]
     fn a_track_twice_in_a_playlist_is_two_rows() {
-        let track = |uri: &str| Entry::Item(Item::parse(&json!({ "name": "T", "uri": uri })).unwrap());
+        let track =
+            |uri: &str| Entry::Item(Item::parse(&json!({ "name": "T", "uri": uri })).unwrap());
         let keys = keys(&[track("a"), track("b"), track("a")]);
         assert_eq!(keys, ["a#1", "b#1", "a#2"]);
     }

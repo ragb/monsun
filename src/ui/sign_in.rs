@@ -55,31 +55,43 @@ fn choose_server(parent: &Frame, address: &str) -> Option<Reached> {
 
     let found: Rc<RefCell<Vec<discovery::Server>>> = Rc::default();
     let shown = Rc::clone(&found);
-    let search = crate::rt().spawn_blocking(|| discovery::find(FIND_TIME));
+    // Looks for as long as the dialog is open: a server can come up later, and macOS lets the
+    // app on the local network only once the user has answered its question about it.
     spawn_for(&dialog, async move {
-        let servers = match search.await {
-            Ok(Ok(servers)) => servers,
-            Ok(Err(e)) => {
-                tracing::warn!("cannot look for servers: {e}");
-                Vec::new()
+        let mut first = true;
+        loop {
+            let servers = match crate::rt().spawn_blocking(|| discovery::find(FIND_TIME)).await {
+                Ok(Ok(servers)) => servers,
+                Ok(Err(e)) => {
+                    tracing::warn!("cannot look for servers: {e}");
+                    Vec::new()
+                }
+                Err(_) => return,
+            };
+            // The list changes only when the servers do, not to move the reader on every round.
+            if !first && servers == *shown.borrow() {
+                continue;
             }
-            Err(_) => return,
-        };
-        list.clear();
-        if servers.is_empty() {
-            list.append("None found. Type the address above.");
+            first = false;
+            let chosen = list.get_selection().and_then(|i| shown.borrow().get(i as usize).cloned());
+            list.clear();
+            if servers.is_empty() {
+                list.append("None found yet. Still looking, or type the address above.");
+            }
+            for server in &servers {
+                list.append(&format!("{}, {}", server.name, server.url));
+            }
+            if let Some(i) = chosen.and_then(|c| servers.iter().position(|s| *s == c)) {
+                list.set_selection(i as u32, true);
+            } else if let [server] = servers.as_slice()
+                // The only one there is, is most likely the one.
+                && field.get_value().trim().is_empty()
+            {
+                field.change_value(&server.url);
+                list.set_selection(0, true);
+            }
+            *shown.borrow_mut() = servers;
         }
-        for server in &servers {
-            list.append(&format!("{}, {}", server.name, server.url));
-        }
-        // The only one there is, is most likely the one.
-        if let [server] = servers.as_slice()
-            && field.get_value().trim().is_empty()
-        {
-            field.change_value(&server.url);
-            list.set_selection(0, true);
-        }
-        *shown.borrow_mut() = servers;
     });
     list.on_selection_changed(move |_| {
         if let Some(server) = list.get_selection().and_then(|i| found.borrow().get(i as usize).cloned()) {

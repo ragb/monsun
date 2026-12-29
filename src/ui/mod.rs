@@ -8,7 +8,7 @@
 
 mod bar;
 mod choosers;
-mod commands;
+pub(crate) mod commands;
 mod dialogs;
 mod hotkeys;
 mod live;

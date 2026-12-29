@@ -2,7 +2,8 @@
 //!
 //! - A label is created right before its control: Windows takes the control's
 //!   name and the tab order from that.
-//! - The window has one list, and a button that says what's playing. The rest is a key away.
+//! - The window has one list, or the start screen's few short ones, and under it a button that
+//!   says what's playing and the ways to the queue and the players. The rest is a key away.
 //! - Every command is in the menu bar with its key.
 //! - Nothing updates a control the user is on, unless it really changed.
 
@@ -10,6 +11,7 @@ mod bar;
 mod choosers;
 pub(crate) mod commands;
 mod dialogs;
+mod home;
 mod hotkeys;
 mod live;
 mod music;
@@ -147,6 +149,8 @@ pub struct App {
     /// How the rows of both are worded.
     rows: Rc<RefCell<Rows>>,
     now: NowPlaying,
+    to_queue: Button,
+    to_players: Button,
     /// The controls in the player window, while it's open.
     bar: RefCell<Option<Rc<Bar>>>,
     /// Counts moves of its sliders, so only the last one is sent.
@@ -215,14 +219,21 @@ impl App {
             open: Cell::new(MUSIC),
         };
         let now = NowPlaying::new(&panel);
+        // No access keys: the menus have those letters.
+        let to_queue = Button::builder(&panel).with_label("Queue").build();
+        let to_players = Button::builder(&panel).with_label("Players").build();
         let speech = Speech::new(StaticText::builder(&panel).with_label("").build());
         let sizer = BoxSizer::builder(Orientation::Vertical).build();
         let gap = panel.from_dip_int(8);
         for page in &pages.panels {
             sizer.add(page, 1, SizerFlag::Expand | SizerFlag::All, gap);
         }
-        sizer.add(
-            &now.button,
+        let bottom = BoxSizer::builder(Orientation::Horizontal).build();
+        bottom.add(&now.button, 1, SizerFlag::Expand | SizerFlag::Right, gap);
+        bottom.add(&to_queue, 0, SizerFlag::Expand | SizerFlag::Right, gap);
+        bottom.add(&to_players, 0, SizerFlag::Expand, 0);
+        sizer.add_sizer(
+            &bottom,
             0,
             SizerFlag::Expand | SizerFlag::Left | SizerFlag::Right | SizerFlag::Bottom,
             gap,
@@ -243,6 +254,8 @@ impl App {
             players,
             rows,
             now,
+            to_queue,
+            to_players,
             bar: RefCell::default(),
             slider_moves: Cell::new(0),
             speech,
@@ -278,6 +291,17 @@ impl App {
                 app.player_window();
             }
         });
+        for (button, command) in [
+            (&self.to_queue, id::PAGE_QUEUE),
+            (&self.to_players, id::PAGE_PLAYERS),
+        ] {
+            let weak = Rc::downgrade(self);
+            button.on_click(move |_| {
+                if let Some(app) = weak.upgrade() {
+                    app.command(command);
+                }
+            });
+        }
 
         let weak = Rc::downgrade(self);
         self.frame.on_menu(move |event| {
@@ -604,6 +628,7 @@ impl App {
         self.account.take();
         self.stop_local();
         self.live.replace(Live::default());
+        self.music.home.clear();
         self.music.reset();
         self.refresh();
         self.reload_queue();
@@ -639,6 +664,7 @@ impl App {
                     Ok((players, queues, providers)) => {
                         app.rows.borrow_mut().read_sources(&providers);
                         app.music.reword();
+                        app.refresh_home(true);
                         // Newer than the answer: this computer's player often connects in between.
                         let early = app.early_events.take().unwrap_or_default();
                         let mut live = Live::new(&players, &queues);
@@ -1101,7 +1127,7 @@ impl App {
 
     fn focus_list_of(&self, page: usize) {
         match page {
-            MUSIC => self.music.list.set_focus(),
+            MUSIC => self.music.set_focus(),
             QUEUE => self.queue.list.set_focus(),
             _ => self.players.list.set_focus(),
         }
@@ -1109,7 +1135,10 @@ impl App {
 
     /// F6: between the list and what's playing.
     fn next_pane(&self) {
-        if self.now.button.has_focus() || self.music.in_search() || self.music.in_filter() {
+        let at_bottom = [&self.now.button, &self.to_queue, &self.to_players]
+            .iter()
+            .any(|b| b.has_focus());
+        if at_bottom || self.music.in_search() || self.music.in_filter() {
             self.focus_list();
         } else {
             self.now.button.set_focus();

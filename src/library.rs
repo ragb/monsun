@@ -13,7 +13,7 @@ pub const PAGE: usize = 200;
 /// Somewhere that lists things.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Source {
-    /// The list the app starts on, which leads to all the others.
+    /// The start screen, which has lists of its own.
     Home,
     /// The rows of recommendations.
     Discover,
@@ -125,14 +125,6 @@ impl Query {
     }
 }
 
-/// The parts of the app that aren't lists of music.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Part {
-    Search,
-    Queue,
-    Players,
-}
-
 /// A row: something to play or open, or a way to another list.
 #[derive(Debug, Clone, PartialEq)]
 // Nearly all rows are items, so boxing them would save nothing.
@@ -140,21 +132,20 @@ pub enum Part {
 pub enum Entry {
     Item(Item),
     Link { title: String, source: Source },
-    Part { title: String, part: Part },
 }
 
 impl Entry {
     pub fn label(&self, rows: &Rows, mixed: bool) -> String {
         match self {
             Self::Item(item) => rows.item(item, mixed),
-            Self::Link { title, .. } | Self::Part { title, .. } => title.clone(),
+            Self::Link { title, .. } => title.clone(),
         }
     }
 
     pub fn item(&self) -> Option<&Item> {
         match self {
             Self::Item(item) => Some(item),
-            Self::Link { .. } | Self::Part { .. } => None,
+            Self::Link { .. } => None,
         }
     }
 }
@@ -220,8 +211,22 @@ fn link(title: &str, source: Source) -> Entry {
     }
 }
 
-/// The rows the app starts on.
-pub fn home() -> Vec<Entry> {
+/// A row of the start screen.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HomeRow {
+    pub entry: Entry,
+    /// The recommendations it's one of.
+    pub from: Option<String>,
+}
+
+impl From<Entry> for HomeRow {
+    fn from(entry: Entry) -> Self {
+        Self { entry, from: None }
+    }
+}
+
+/// The ways into the library, on the start screen.
+pub fn home() -> Vec<HomeRow> {
     let library = |title, kind| {
         link(
             title,
@@ -231,28 +236,103 @@ pub fn home() -> Vec<Entry> {
             },
         )
     };
-    let part = |title: &str, part| Entry::Part {
-        title: title.to_owned(),
-        part,
-    };
-    vec![
-        link("Discover", Source::Discover),
-        part("Search", Part::Search),
+    let ways = [
         library("Artists", MediaType::Artist),
         library("Albums", MediaType::Album),
         library("Tracks", MediaType::Track),
         library("Playlists", MediaType::Playlist),
         library("Radio stations", MediaType::Radio),
-        link("Favorites", Source::Favorites),
-        link("Recently played", Source::RecentlyPlayed),
-        link("In progress", Source::InProgress),
         library("Podcasts", MediaType::Podcast),
         library("Audiobooks", MediaType::Audiobook),
         library("Genres", MediaType::Genre),
+        link("Favorites", Source::Favorites),
         link("Browse music providers", Source::Browse(None)),
-        part("Queue", Part::Queue),
-        part("Players", Part::Players),
-    ]
+    ];
+    ways.map(HomeRow::from).into()
+}
+
+/// How many rows the start screen's lists have, but for the way to the rest.
+const HOME_ROWS: usize = 10;
+/// How many of them can be unfinished podcasts and audiobooks.
+const HOME_UNFINISHED: usize = 4;
+/// How many each group of recommendations gives.
+const HOME_EACH: usize = 2;
+/// The groups the start screen shows elsewhere.
+const HOME_ELSEWHERE: [&str; 2] = ["in_progress", "recently_played"];
+
+/// What the user can go on listening to: the unfinished first, then what was played last.
+pub async fn going_on(client: &Client) -> Result<Vec<HomeRow>, ApiError> {
+    let (unfinished, played) = futures_util::try_join!(
+        client.call("music/in_progress_items", json!({ "limit": HOME_ROWS })),
+        client.call(
+            "music/recently_played_items",
+            json!({ "limit": HOME_ROWS + HOME_UNFINISHED })
+        ),
+    )?;
+    Ok(go_on_with(
+        Item::parse_list(&unfinished),
+        Item::parse_list(&played),
+    ))
+}
+
+fn go_on_with(unfinished: Vec<Item>, played: Vec<Item>) -> Vec<HomeRow> {
+    let (some_unfinished, some_played) = (!unfinished.is_empty(), !played.is_empty());
+    let mut items: Vec<Item> = unfinished.into_iter().take(HOME_UNFINISHED).collect();
+    for item in played {
+        if items.len() < HOME_ROWS && items.iter().all(|i| i.uri != item.uri) {
+            items.push(item);
+        }
+    }
+    let mut rows: Vec<HomeRow> = items.into_iter().map(|i| Entry::Item(i).into()).collect();
+    rows.extend(some_played.then(|| link("All recently played", Source::RecentlyPlayed).into()));
+    rows.extend(some_unfinished.then(|| link("All in progress", Source::InProgress).into()));
+    rows
+}
+
+/// The way to every group, there even when none could be read.
+pub fn all_recommendations() -> HomeRow {
+    link("All recommendations", Source::Discover).into()
+}
+
+/// A few of each group of recommendations, those the server puts forward first.
+pub async fn discover(client: &Client) -> Result<Vec<HomeRow>, ApiError> {
+    let groups = client.call("music/recommendations", json!({})).await?;
+    let forward =
+        |row: &&Value| row.get("enabled_by_default").and_then(Value::as_bool) == Some(true);
+    let (first, rest): (Vec<&Value>, Vec<&Value>) =
+        groups.as_array().into_iter().flatten().partition(forward);
+    let groups: Vec<Value> = first.into_iter().chain(rest).cloned().collect();
+    let elsewhere = |source: &Source| matches!(source, Source::Row { item_id, .. } if HOME_ELSEWHERE.contains(&item_id.as_str()));
+    let groups = parse_rows(&json!(groups), true)
+        .into_iter()
+        .filter_map(|entry| match entry {
+            Entry::Link { title, source } if !elsewhere(&source) => Some((title, source)),
+            _ => None,
+        });
+    // Some may be empty, so more than will fit.
+    let read = groups.take(HOME_ROWS).map(|(title, source)| async move {
+        let listing = list(client, &source, &Query::sorted(Order::Own), 0, HOME_EACH).await;
+        // One that can't be read leaves the others.
+        (title, listing.unwrap_or_default())
+    });
+    let mut rows: Vec<HomeRow> = Vec::new();
+    for (title, listing) in futures_util::future::join_all(read).await {
+        let new: Vec<_> = listing
+            .entries
+            .into_iter()
+            .filter(|e| rows.iter().all(|r| r.entry != *e))
+            .take(HOME_EACH)
+            .collect();
+        rows.extend(new.into_iter().map(|entry| HomeRow {
+            entry,
+            from: Some(title.clone()),
+        }));
+        if rows.len() >= HOME_ROWS {
+            break;
+        }
+    }
+    rows.push(all_recommendations());
+    Ok(rows)
 }
 
 fn items(value: &Value) -> Vec<Entry> {
@@ -321,7 +401,7 @@ pub async fn list(
     let mut sorted = page.clone();
     query.ask(source, &mut sorted);
     Ok(match source {
-        Source::Home => Listing::whole(home()),
+        Source::Home => Listing::default(),
         Source::Discover => {
             let rows = client.call("music/recommendations", json!({})).await?;
             Listing::whole(parse_rows(&rows, true))
@@ -536,6 +616,33 @@ mod tests {
             matches!(&entries[1], Entry::Link { title, source: Source::Given(i) } if title == "Recent, Yours" && i.len() == 1)
         );
         assert_eq!(parse_rows(&rows, false).len(), 1);
+    }
+
+    #[test]
+    fn the_unfinished_come_before_what_was_played() {
+        let named = |prefix: &str, n: usize| -> Vec<Item> {
+            let items: Vec<_> = (0..n)
+                .map(|i| json!({ "name": format!("{prefix}{i}"), "uri": format!("{prefix}{i}") }))
+                .collect();
+            Item::parse_list(&json!(items))
+        };
+        let titles = |rows: Vec<HomeRow>| {
+            rows.iter()
+                .map(|r| r.entry.label(&Rows::default(), false))
+                .collect::<Vec<_>>()
+        };
+        assert!(go_on_with(Vec::new(), Vec::new()).is_empty());
+        let rows = titles(go_on_with(named("u", 6), named("p", 14)));
+        assert_eq!(rows.len(), HOME_ROWS + 2);
+        assert_eq!(
+            (&*rows[3], &*rows[4], &*rows[10], &*rows[11]),
+            ("u3", "p0", "All recently played", "All in progress")
+        );
+        assert_eq!(
+            titles(go_on_with(named("a", 1), named("a", 2))),
+            ["a0", "a1", "All recently played", "All in progress"],
+            "no item twice"
+        );
     }
 
     #[test]

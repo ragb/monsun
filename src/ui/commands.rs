@@ -263,7 +263,7 @@ pub fn menu_bar() -> MenuBar {
         .append_item(
             HOME,
             "S&tart\tAlt+Home",
-            "The list that leads to all the others",
+            "Music to go on with, your library, and recommendations",
         )
         .append_item(PAGE_MUSIC, "&Music\tCtrl+1", "")
         .append_item(PAGE_QUEUE, "&Queue\tCtrl+2", "")

@@ -12,8 +12,9 @@ use wxdragon::prelude::*;
 
 use super::choosers::one_of;
 use super::commands as id;
-use super::{App, MUSIC, PLAYERS, QUEUE};
-use crate::library::{self, Entry, Listing, PAGE, Part, Query, Source};
+use super::home::Home;
+use super::{App, MUSIC, QUEUE};
+use crate::library::{self, Entry, Listing, PAGE, Query, Source};
 use crate::model::{Item, MediaType, Player};
 use crate::order::Order;
 use crate::rows::Rows;
@@ -104,7 +105,9 @@ struct Moving {
 
 pub struct MusicPage {
     pub panel: Panel,
-    /// The search field and its kinds, only there while searching.
+    /// The start screen, there instead of the list until something is opened.
+    pub home: Home,
+    /// The search field and its kinds, there on the start screen and while searching.
     search_row: Panel,
     search: TextCtrl,
     kind: Choice,
@@ -127,15 +130,15 @@ pub struct MusicPage {
 }
 
 /// A name for each row that stays with it. The same track can be in a playlist twice.
-fn keys(entries: &[Entry]) -> Vec<String> {
+pub fn keys<'a>(entries: impl IntoIterator<Item = &'a Entry>) -> Vec<String> {
     let mut seen: HashMap<String, usize> = HashMap::new();
     let name = |entry: &Entry| match entry {
         Entry::Item(item) if !item.uri.is_empty() => item.uri.clone(),
         Entry::Item(item) => format!("{}/{}/{}", item.provider, item.item_id, item.name),
-        Entry::Link { title, .. } | Entry::Part { title, .. } => format!("link {title}"),
+        Entry::Link { title, .. } => format!("link {title}"),
     };
     entries
-        .iter()
+        .into_iter()
         .map(|entry| {
             let name = name(entry);
             let count = seen.entry(name.clone()).or_default();
@@ -194,7 +197,6 @@ impl MusicPage {
             .build();
         fields.add(&kind, 0, SizerFlag::AlignCenterVertical, 0);
         search_row.set_sizer(fields, true);
-        search_row.show(false);
 
         let filter_row = Panel::builder(&panel).build();
         let fields = BoxSizer::builder(Orientation::Horizontal).build();
@@ -214,16 +216,21 @@ impl MusicPage {
         filter_row.set_sizer(fields, true);
         filter_row.show(false);
 
+        let home = Home::new(&panel);
         let heading = StaticText::builder(&panel).with_label(HOME_TITLE).build();
         let list = QuietList::new(&panel, HOME_TITLE);
+        heading.show(false);
+        list.show(false);
         let sizer = BoxSizer::builder(Orientation::Vertical).build();
         sizer.add(&search_row, 0, SizerFlag::Expand | SizerFlag::All, gap);
         sizer.add(&filter_row, 0, SizerFlag::Expand | SizerFlag::All, gap);
+        sizer.add(&home.panel, 1, SizerFlag::Expand, 0);
         sizer.add(&heading, 0, SizerFlag::Expand | SizerFlag::All, gap);
         sizer.add(&list, 1, SizerFlag::Expand | SizerFlag::All, gap);
         panel.set_sizer(sizer, true);
         let page = Self {
             panel,
+            home,
             search_row,
             search,
             kind,
@@ -246,6 +253,7 @@ impl MusicPage {
     }
 
     pub fn bind(app: &Rc<App>) {
+        Home::bind(app);
         let page = &app.music;
         let weak = Rc::downgrade(app);
         page.search.on_text_enter(move |_| {
@@ -363,7 +371,7 @@ impl MusicPage {
                         );
                     }
                 }
-                Some(Entry::Link { .. } | Entry::Part { .. }) => {
+                Some(Entry::Link { .. }) => {
                     menu.append(id::OPEN, "&Open\tEnter", "", ItemKind::Normal);
                 }
                 None => return,
@@ -381,6 +389,9 @@ impl MusicPage {
 
     /// The row the user is on.
     pub fn entry(&self) -> Option<Entry> {
+        if self.at_home() {
+            return self.home.entry();
+        }
         let index = self.list.selected_index()?;
         self.view
             .borrow()
@@ -429,13 +440,64 @@ impl MusicPage {
         self.show_filter(filters);
         *self.view.borrow_mut() = Some(view);
         self.list.update_labelled(rows, select);
+        self.show_home(self.at_home());
         // Not taken away from under someone typing.
-        let searching = self.showing(|s| matches!(s, Source::Search { .. }));
-        self.show_search(searching || self.search.has_focus() || self.kind.has_focus());
+        self.show_search(self.has_search() || self.in_search());
+    }
+
+    fn at_home(&self) -> bool {
+        self.showing(|s| *s == Source::Home)
+    }
+
+    /// Whether the search field belongs with what's open.
+    fn has_search(&self) -> bool {
+        self.showing(|s| matches!(s, Source::Home | Source::Search { .. }))
+    }
+
+    /// Whether the user is on the start screen's lists or the list of what's open.
+    fn lists_have_focus(&self) -> bool {
+        self.list.has_focus() || self.home.has_focus()
+    }
+
+    pub fn set_focus(&self) {
+        if self.at_home() {
+            self.home.set_focus()
+        } else {
+            self.list.set_focus()
+        }
+    }
+
+    /// Puts the start screen in place of the list, or the other way round. The focus moves
+    /// before what it was on goes.
+    fn show_home(&self, on: bool) {
+        if self.home.panel.is_shown() == on {
+            return;
+        }
+        let focused = self.lists_have_focus();
+        let show_list = |on: bool| {
+            self.heading.show(on);
+            self.list.show(on);
+        };
+        if on {
+            self.home.panel.show(true)
+        } else {
+            show_list(true)
+        };
+        self.panel.layout();
+        if focused {
+            self.set_focus();
+        }
+        if on {
+            show_list(false)
+        } else {
+            self.home.panel.show(false)
+        };
+        self.panel.layout();
     }
 
     /// Words the rows anew, after a change in what they say.
     pub fn reword(&self) {
+        self.home.reword(&self.rows.borrow());
         if let Some(view) = self.view.take() {
             self.show(view, Select::Keep);
         }
@@ -471,18 +533,16 @@ impl MusicPage {
     pub fn reset(&self) {
         self.next_opening();
         self.history.borrow_mut().clear();
-        let listing = Listing::whole(library::home());
-        self.show(
-            View {
-                title: HOME_TITLE.into(),
-                source: Source::Home,
-                query: Query::sorted(Order::Own),
-                listing,
-                letters: Vec::new(),
-                row: None,
-            },
-            Select::Start,
-        );
+        let (query, listing) = (Query::sorted(Order::Own), Listing::default());
+        let view = View {
+            title: HOME_TITLE.into(),
+            source: Source::Home,
+            query,
+            listing,
+            letters: Vec::new(),
+            row: None,
+        };
+        self.show(view, Select::Start);
     }
 
     /// F6 and Tab stop here first while the search field is there.
@@ -580,14 +640,12 @@ pub fn append_item_commands(menu: &Menu, item: &Item, over: Over) {
 impl App {
     /// Goes to the start list, wherever the user is.
     pub fn go_home(self: &Rc<Self>) {
-        let was_there = self.music.list.has_focus();
         self.show_page(MUSIC);
         self.music.reset();
+        self.music.home.go_to_top();
         self.status(HOME_TITLE);
-        if was_there {
-            // The list keeps the focus, so only the row would be read.
-            self.speech.say_after(HOME_TITLE);
-        }
+        self.speech.say_after(HOME_TITLE);
+        self.refresh_home(false);
     }
 
     /// Brings up the search field.
@@ -598,11 +656,10 @@ impl App {
         self.music.search.select_all();
     }
 
-    /// Escape in the search field: back to the list, and the field goes unless results are open.
+    /// Escape in the search field: back to the list, and the field goes unless it belongs there.
     fn leave_search(&self) {
-        self.music.list.set_focus();
-        self.music
-            .show_search(self.music.showing(|s| matches!(s, Source::Search { .. })));
+        self.music.set_focus();
+        self.music.show_search(self.music.has_search());
     }
 
     pub fn search(self: &Rc<Self>) {
@@ -966,18 +1023,22 @@ impl App {
         page.show(view, select);
         self.status(&title);
         self.speech.say_after(&title);
+        if page.at_home() {
+            self.refresh_home(false);
+        }
     }
 
     pub fn refresh_music(self: &Rc<Self>) {
+        if self.music.at_home() {
+            return self.refresh_home(true);
+        }
         let view = self
             .music
             .view
             .borrow()
             .as_ref()
             .map(|v| (v.source.clone(), v.query.clone(), v.title.clone()));
-        if let Some((source, mut query, title)) =
-            view.filter(|(source, ..)| *source != Source::Home)
-        {
+        if let Some((source, mut query, title)) = view {
             query.hide_played = self.query_of(&source).hide_played;
             self.open_in(source, query, &title, Open::Again);
         }
@@ -1039,16 +1100,6 @@ impl App {
     /// Enter: goes into what has something inside, and plays the rest.
     pub fn open_or_play(self: &Rc<Self>) {
         match self.music.entry() {
-            Some(Entry::Part {
-                part: Part::Search, ..
-            }) => self.start_search(),
-            Some(Entry::Part {
-                part: Part::Queue, ..
-            }) => self.show_page(QUEUE),
-            Some(Entry::Part {
-                part: Part::Players,
-                ..
-            }) => self.show_page(PLAYERS),
             Some(Entry::Link { title, source }) => self.open(source, &title, Open::Inside),
             Some(Entry::Item(item)) if item.kind == MediaType::Folder => {
                 self.open(Source::Browse(item.path.clone()), &item.name, Open::Inside);

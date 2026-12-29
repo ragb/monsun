@@ -10,10 +10,14 @@ well with screen readers.
 
 ## Getting the installer
 
-There are no published releases yet: [build it](#building). The files go to `dist`:
+Download it from the [latest release](https://github.com/ragb/monsun/releases/latest):
 
 - Windows: `monsun-<version>-setup.exe`
-- macOS: `monsun-<version>-macos-<arch>.dmg`
+- macOS: `monsun-<version>-macos-universal.dmg`, for Apple silicon and Intel
+
+Each build of `main` also keeps both for 14 days, as artifacts of its
+[CI run](https://github.com/ragb/monsun/actions/workflows/ci.yml?query=branch%3Amain). To make them yourself,
+see [Building](#building): the files go to `dist`.
 
 ## Building
 
@@ -77,6 +81,23 @@ Editors such as [Poedit](https://poedit.net/) open these files.
 
 The installer's texts are in `installer/monsun.nsi`, and the macOS permission text in
 `installer/package-macos.sh`.
+
+## Releasing
+
+1. In a pull request, set `version` in `Cargo.toml`, and run `cargo check` so that `Cargo.lock` has it too.
+2. Once it's merged, tag that commit of `main`:
+
+   ```
+   git tag v0.2.0
+   git push origin v0.2.0
+   ```
+
+3. The Release workflow checks that the tag is the version, builds both installers and makes a draft
+   [release](https://github.com/ragb/monsun/releases), with the merged pull requests in its notes.
+4. Try the installers, edit the notes and publish it.
+
+A version with a suffix, such as `0.2.0-rc1`, becomes a pre-release. What every release says about installing is
+in `.github/release-notes.md`.
 
 ## Where things are
 

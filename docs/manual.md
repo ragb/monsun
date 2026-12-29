@@ -30,7 +30,9 @@ You need a Music Assistant server. Monsun is tested with version 2.11.3.
 
 ### Windows
 
-1. Run `monsun-<version>-setup.exe`. It doesn't need administrator rights.
+1. Download `monsun-<version>-setup.exe` from the [latest release](https://github.com/ragb/monsun/releases/latest) and run
+   it. It doesn't need administrator rights. If Windows says it protected your PC, choose More info, then
+   Run anyway.
 2. Choose the folder, whether you want a desktop shortcut, and whether Monsun starts when you log in.
 3. On the last page, leave "Start Monsun now" checked.
 
@@ -41,9 +43,10 @@ sign-in too.
 
 ### macOS
 
-1. Open `monsun-<version>-macos-<arch>.dmg` and drag Monsun to Applications. It needs macOS 11 or later.
-2. If macOS refuses to open it the first time, choose Open Anyway in System Settings > Privacy &
-   Security.
+1. Download `monsun-<version>-macos-universal.dmg` from the [latest release](https://github.com/ragb/monsun/releases/latest),
+   open it and drag Monsun to Applications. It needs macOS 11 or later.
+2. The first time, macOS refuses to open it. Close the message, then choose Open Anyway in System Settings >
+   Privacy & Security.
 3. When macOS asks, allow Monsun to use the local network. It needs that to reach your server.
 
 To uninstall, first turn off starting at log in, in the preferences. Then quit Monsun and move it to

@@ -1,0 +1,85 @@
+name: Release
+
+# A version tag makes a draft release, which is published by hand: see "Releasing" in the README.
+# A pull request that changes how releases are made goes through all of it but the release.
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - .github/workflows/package.yml
+      - .github/workflows/release.yml
+      - installer/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: The tag is the version in Cargo.toml, on main
+        if: github.ref_type == 'tag'
+        run: |
+          version="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')"
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but Cargo.toml has $version."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::$GITHUB_REF_NAME is not on main."
+            exit 1
+          fi
+
+  package:
+    name: Package
+    needs: version
+    uses: ./.github/workflows/package.yml
+
+  release:
+    name: Draft release
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: monsun-*
+          path: built
+      - name: Put the files together, with one list of checksums
+        run: |
+          mkdir release
+          for folder in built/*/; do
+            (cd "$folder" && sha256sum --check SHA256SUMS)
+            cat "$folder/SHA256SUMS" >> release/SHA256SUMS
+            find "$folder" -type f ! -name SHA256SUMS -exec mv {} release/ \;
+          done
+          cd release
+          sha256sum --check SHA256SUMS
+          ls -l
+          test "$(ls *-setup.exe *.dmg | wc -l)" -eq 2
+      - name: Make the draft
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A version such as 0.2.0-rc1 is not offered as the latest.
+          case "$GITHUB_REF_NAME" in
+            *-*) kind=--prerelease ;;
+            *) kind= ;;
+          esac
+          gh release create "$GITHUB_REF_NAME" release/* --draft --verify-tag $kind \
+            --title "Monsun ${GITHUB_REF_NAME#v}" \
+            --notes-file .github/release-notes.md --generate-notes

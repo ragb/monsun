@@ -2,6 +2,7 @@
 //!
 //! - A label is created right before its control: Windows takes the control's
 //!   name and the tab order from that.
+//! - The window has one list, and a button that says what's playing. The rest is a key away.
 //! - Every command is in the menu bar with its key.
 //! - Nothing updates a control the user is on, unless it really changed.
 
@@ -39,9 +40,10 @@ use crate::config::{self, Config};
 use crate::instance::{Ask, Instance};
 use crate::model::PlayState;
 use crate::player::{self, LocalPlayer, Status};
+use crate::rows::Rows;
 use crate::secrets;
 use crate::session::{Session, Update};
-use bar::Bar;
+use bar::{Bar, NowPlaying};
 use commands as id;
 use hotkeys::{Act, Hotkey, Hotkeys, Target};
 use live::{Changed, Live};
@@ -96,6 +98,36 @@ const TRAY_WAIT: Duration = Duration::from_secs(60);
 /// How long the app takes to quit at most when another copy asks, which waits a little longer.
 const EXIT_WAIT: Duration = Duration::from_secs(8);
 
+// The pages, as `Pages` numbers them.
+const MUSIC: usize = 0;
+const QUEUE: usize = 1;
+const PLAYERS: usize = 2;
+
+/// The lists that take turns in the window.
+struct Pages {
+    holder: Panel,
+    panels: [Panel; 3],
+    open: Cell<usize>,
+}
+
+impl Pages {
+    fn open(&self) -> usize {
+        self.open.get()
+    }
+
+    /// Shows `page` and moves the focus with `focus` before the old page goes, so that it's
+    /// never on something hidden.
+    fn show(&self, page: usize, focus: impl FnOnce()) {
+        let old = self.open.replace(page);
+        self.panels[page].show(true);
+        focus();
+        if old != page {
+            self.panels[old].show(false);
+        }
+        self.holder.layout();
+    }
+}
+
 /// The server the app is signed in to.
 struct Account {
     url: url::Url,
@@ -105,11 +137,17 @@ struct Account {
 pub struct App {
     frame: Frame,
     visibility: Rc<Visibility>,
-    pages: Notebook,
+    pages: Pages,
     music: MusicPage,
     queue: QueuePage,
     players: PlayersPage,
-    bar: Bar,
+    /// How the rows of both are worded.
+    rows: Rc<RefCell<Rows>>,
+    now: NowPlaying,
+    /// The controls in the player window, while it's open.
+    bar: RefCell<Option<Rc<Bar>>>,
+    /// Counts moves of its sliders, so only the last one is sent.
+    slider_moves: Cell<u64>,
     speech: Speech,
     config: RefCell<Config>,
     /// Settings changed since they were last written.
@@ -139,25 +177,28 @@ impl App {
     fn new() -> Rc<Self> {
         let config = Config::load();
         let frame = Frame::builder().with_title(crate::APP_NAME).build();
-        window_geometry::apply_defaults(&frame, Size::new(980, 640), Size::new(700, 440));
+        window_geometry::apply_defaults(&frame, Size::new(720, 560), Size::new(480, 320));
         let rect = config.window.map(|[x, y, w, h]| Rect { x, y, width: w, height: h });
         window_geometry::restore(&frame, window_geometry::WindowGeometry { rect, maximized: config.maximized });
         icon::set_window_icon(&frame);
 
         let panel = Panel::builder(&frame).build();
-        let pages = Notebook::builder(&panel).build();
-        let music = MusicPage::new(&pages);
-        let queue = QueuePage::new(&pages);
-        let players = PlayersPage::new(&pages);
-        pages.add_page(&music.panel, "Music", true, None);
-        pages.add_page(&queue.panel, "Queue", false, None);
-        pages.add_page(&players.panel, "Players", false, None);
-        let (bar, controls) = Bar::new(&panel);
+        let rows = Rows { details: config.details.clone(), ..Rows::default() };
+        let rows = Rc::new(RefCell::new(rows));
+        let music = MusicPage::new(&panel, Rc::clone(&rows));
+        let queue = QueuePage::new(&panel, Rc::clone(&rows));
+        let players = PlayersPage::new(&panel);
+        queue.panel.show(false);
+        players.panel.show(false);
+        let pages = Pages { holder: panel, panels: [music.panel, queue.panel, players.panel], open: Cell::new(MUSIC) };
+        let now = NowPlaying::new(&panel);
         let speech = Speech::new(StaticText::builder(&panel).with_label("").build());
         let sizer = BoxSizer::builder(Orientation::Vertical).build();
         let gap = panel.from_dip_int(8);
-        sizer.add(&pages, 1, SizerFlag::Expand | SizerFlag::All, gap);
-        sizer.add_sizer(&controls, 0, SizerFlag::Expand | SizerFlag::Left | SizerFlag::Right | SizerFlag::Bottom, gap);
+        for page in &pages.panels {
+            sizer.add(page, 1, SizerFlag::Expand | SizerFlag::All, gap);
+        }
+        sizer.add(&now.button, 0, SizerFlag::Expand | SizerFlag::Left | SizerFlag::Right | SizerFlag::Bottom, gap);
         panel.set_sizer(sizer, true);
         frame.set_menu_bar(commands::menu_bar());
         frame.create_status_bar(2, 0, -1, "status").set_status_widths(&[-3, -2]);
@@ -170,7 +211,10 @@ impl App {
             music,
             queue,
             players,
-            bar,
+            rows,
+            now,
+            bar: RefCell::default(),
+            slider_moves: Cell::new(0),
             speech,
             config: RefCell::new(config),
             unsaved: Cell::new(false),
@@ -197,7 +241,12 @@ impl App {
         MusicPage::bind(self);
         QueuePage::bind(self);
         PlayersPage::bind(self);
-        Bar::bind(self);
+        let weak = Rc::downgrade(self);
+        self.now.button.on_click(move |_| {
+            if let Some(app) = weak.upgrade() {
+                app.player_window();
+            }
+        });
 
         let weak = Rc::downgrade(self);
         self.frame.on_menu(move |event| {
@@ -227,6 +276,7 @@ impl App {
         self.timer.on_tick(move |_| {
             if let Some(app) = weak.upgrade() {
                 app.refresh_position();
+                app.refresh_now();
                 app.check_tray();
                 if app.unsaved.take() {
                     app.save();
@@ -268,7 +318,7 @@ impl App {
     fn show_window(&self) {
         self.hidden_since.set(None);
         self.frame.show(true);
-        self.music.places.set_focus();
+        self.focus_list();
     }
 
     fn has_tray_icon(&self) -> bool {
@@ -464,6 +514,7 @@ impl App {
         });
         self.session.replace(Some(session));
         self.account.replace(Some(account));
+        self.refresh_menu();
         self.start_local();
     }
 
@@ -490,14 +541,17 @@ impl App {
                 let work = async move {
                     let players = client.call("players/all", json!({})).await?;
                     let queues = client.call("player_queues/all", json!({})).await?;
-                    Ok::<_, ApiError>((players, queues))
+                    // Only for the names of sources, so not worth failing over.
+                    let providers = client.call("providers", json!({})).await.unwrap_or_default();
+                    Ok::<_, ApiError>((players, queues, providers))
                 };
                 self.work(work, |app, answer| match answer {
-                    Ok((players, queues)) => {
+                    Ok((players, queues, providers)) => {
+                        app.rows.borrow_mut().read_sources(&providers);
+                        app.music.reword();
                         app.live.replace(Live::new(&players, &queues));
                         app.refresh();
                         app.reload_queue();
-                        app.open_first();
                     }
                     Err(e) => app.report(&format!("Cannot read the players: {e}")),
                 });
@@ -541,7 +595,9 @@ impl App {
 
     /// Shows the players' state as it is now.
     fn refresh(self: &Rc<Self>) {
+        self.refresh_now();
         self.refresh_bar();
+        self.refresh_menu();
         self.refresh_players();
         self.refresh_queue();
         let text = self.now_playing_text();
@@ -565,6 +621,10 @@ impl App {
         let track = Some(format!("{}{:?}{:?}", player.id, player.title, player.artist));
         let before = self.track.replace(track.clone());
         // Not the first one seen: the user just chose the player or the music.
+        // On the button, the screen reader reads its new text already.
+        if self.now.button.has_focus() {
+            return;
+        }
         if before.is_some() && before != track && player.title.is_some() && self.config.borrow().announce_tracks {
             self.speech.say_after(text);
         }
@@ -651,24 +711,19 @@ impl App {
         self.frame.set_status_text(&text, 1);
     }
 
-    fn toggle_local(self: &Rc<Self>) {
-        let on = !self.config.borrow().player_enabled;
-        self.config.borrow_mut().player_enabled = on;
-        self.unsaved.set(true);
-        if on {
-            self.start_local();
-        } else {
-            self.stop_local();
-        }
-        self.refresh();
-        self.report(if on { "This computer is a player" } else { "This computer is not a player" });
-    }
-
     fn change_settings(self: &Rc<Self>) {
         let before = self.config.borrow().clone();
         // On a copy: the dialog runs events, and those read the settings.
         let mut edited = before.clone();
-        if !settings::show(&self.frame, &mut edited) {
+        let app = Rc::clone(self);
+        let edit_hotkeys = move |parent: &Dialog, current: &Hotkeys| {
+            // Given back meanwhile, so that pressing one in the dialog types it there.
+            app.hotkeys.take();
+            let changed = dialogs::shortcuts(parent, current);
+            app.register_hotkeys();
+            changed
+        };
+        if !settings::show(&self.frame, &mut edited, edit_hotkeys) {
             return;
         }
         {
@@ -680,11 +735,23 @@ impl App {
             config.static_delay_ms = edited.static_delay_ms;
             config.announce_tracks = edited.announce_tracks;
             config.keep_in_tray = edited.keep_in_tray;
+            config.details.clone_from(&edited.details);
+            config.volume_step = edited.volume_step;
+            config.skip_seconds = edited.skip_seconds;
+            config.hotkeys.clone_from(&edited.hotkeys);
         }
         self.save();
         let player = |c: &Config| (c.player_enabled, c.player_name.clone(), c.output_device.clone(), c.static_delay_ms);
         if player(&before) != player(&edited) {
             self.start_local();
+        }
+        if before.details != edited.details {
+            self.rows.borrow_mut().details.clone_from(&edited.details);
+            self.music.reword();
+            self.queue.reword();
+        }
+        if before.hotkeys != edited.hotkeys {
+            self.use_new_hotkeys();
         }
         self.refresh();
     }
@@ -705,15 +772,7 @@ impl App {
         failed
     }
 
-    fn change_hotkeys(self: &Rc<Self>) {
-        let current = Hotkeys(self.config.borrow().hotkeys.clone());
-        // Given back meanwhile, so that pressing one in the dialog types it there.
-        self.hotkeys.take();
-        let changed = dialogs::shortcuts(&self.frame, &current);
-        if let Some(changed) = changed {
-            self.config.borrow_mut().hotkeys = changed.0;
-            self.save();
-        }
+    fn use_new_hotkeys(self: &Rc<Self>) {
         let failed = self.register_hotkeys();
         if !failed.is_empty() {
             let keys: Vec<String> = failed.iter().map(KeyChord::to_display_string).collect();
@@ -761,10 +820,10 @@ impl App {
             id::STOP => simple("players/cmd/stop"),
             id::PREVIOUS => simple("players/cmd/previous"),
             id::NEXT => simple("players/cmd/next"),
-            id::REWIND => self.skip_seconds(player, -10),
-            id::FORWARD => self.skip_seconds(player, 10),
-            id::VOLUME_UP => self.change_volume(player, 5),
-            id::VOLUME_DOWN => self.change_volume(player, -5),
+            id::REWIND => self.skip_seconds(player, -i64::from(self.config.borrow().skip_seconds)),
+            id::FORWARD => self.skip_seconds(player, self.config.borrow().skip_seconds.into()),
+            id::VOLUME_UP => self.change_volume(player, self.volume_step()),
+            id::VOLUME_DOWN => self.change_volume(player, -self.volume_step()),
             id::MUTE => self.toggle_mute(player),
             id::WHATS_PLAYING => {
                 let text = bar::describe_playing(&self.live.borrow(), player);
@@ -783,12 +842,15 @@ impl App {
         }
     }
 
+    fn volume_step(&self) -> i16 {
+        self.config.borrow().volume_step.into()
+    }
+
     fn command(self: &Rc<Self>, command: Id) {
         match command {
             id::SIGN_IN => self.sign_in(),
             id::SIGN_OUT => self.sign_out(),
             id::SETTINGS => self.change_settings(),
-            id::HOTKEYS => self.change_hotkeys(),
             id::HIDE => {
                 if self.has_tray_icon() {
                     self.visibility.hide();
@@ -797,10 +859,9 @@ impl App {
             id::SHOW => self.visibility.come_forward(),
             id::EXIT => self.exit(),
 
-            id::OPEN if self.pages.selection() == 1 => self.play_queue_item(),
-            id::OPEN if self.pages.selection() == 0 => self.open_or_play(),
+            id::OPEN if self.pages.open() == QUEUE => self.play_queue_item(),
+            id::OPEN if self.pages.open() == MUSIC => self.open_or_play(),
             id::PLAY => self.play_item(None, Value::Null),
-            id::PLAY_REPLACE => self.play_item(Some("replace"), Value::Null),
             id::PLAY_NEXT => self.play_item(Some("next"), Value::Null),
             id::ADD_TO_QUEUE => self.play_item(Some("add"), Value::Null),
             id::START_RADIO => self.play_item(None, json!({ "radio_mode": true })),
@@ -823,25 +884,19 @@ impl App {
             id::QUEUE_SAVE => self.save_queue(),
             id::QUEUE_CLEAR => self.clear_queue(),
 
-            id::PAGE_MUSIC => self.show_page(0),
-            id::PAGE_QUEUE => self.show_page(1),
-            id::PAGE_PLAYERS => self.show_page(2),
+            id::HOME => self.go_home(),
+            id::PAGE_MUSIC => self.show_page(MUSIC),
+            id::PAGE_QUEUE => self.show_page(QUEUE),
+            id::PAGE_PLAYERS => self.show_page(PLAYERS),
+            id::PLAYER_WINDOW => self.player_window(),
             id::NEXT_PANE => self.next_pane(),
-            id::SEARCH => {
-                self.pages.set_selection(0);
-                self.music.search.set_focus();
-                self.music.search.select_all();
-            }
-            id::BACK => {
-                self.pages.set_selection(0);
-                self.go_back();
-            }
-            id::REFRESH => match self.pages.selection() {
-                0 => self.refresh_music(),
-                _ => self.reload_queue(),
-            },
+            id::SEARCH => self.start_search(),
+            // From the queue and the players, to the music as it was left.
+            id::BACK if self.pages.open() != MUSIC => self.show_page(MUSIC),
+            id::BACK => self.go_back(),
+            id::REFRESH if self.pages.open() == MUSIC => self.refresh_music(),
+            id::REFRESH => self.reload_queue(),
             id::NEXT_PLAYER => self.select_next_player(),
-            id::PLAY_HERE => self.toggle_local(),
             id::OPEN_LOGS => {
                 launch_default_application(&config::log_dir().to_string_lossy());
             }
@@ -863,24 +918,27 @@ impl App {
     }
 
     fn show_page(&self, page: usize) {
-        self.pages.set_selection(page);
+        self.pages.show(page, || self.focus_list_of(page));
+    }
+
+    fn focus_list(&self) {
+        self.focus_list_of(self.pages.open());
+    }
+
+    fn focus_list_of(&self, page: usize) {
         match page {
-            0 if self.music.list.is_empty() => self.music.places.set_focus(),
-            0 => self.music.list.set_focus(),
-            1 => self.queue.list.set_focus(),
+            MUSIC => self.music.list.set_focus(),
+            QUEUE => self.queue.list.set_focus(),
             _ => self.players.list.set_focus(),
         }
     }
 
-    /// F6: places, list, controls and round again.
+    /// F6: between the list and what's playing.
     fn next_pane(&self) {
-        let page = self.pages.selection();
-        if self.bar.has_focus() {
-            if page == 0 { self.music.places.set_focus() } else { self.show_page(page as usize) }
-        } else if page == 0 && self.music.places.has_focus() {
-            self.music.list.set_focus();
+        if self.now.button.has_focus() || self.music.in_search() {
+            self.focus_list();
         } else {
-            self.bar.player.set_focus();
+            self.now.button.set_focus();
         }
     }
 }

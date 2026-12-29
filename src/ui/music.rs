@@ -1,44 +1,23 @@
-//! The music page: places to browse, search, and the list of what's there.
+//! The music page: one list, from the start list into whatever is opened, and search.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::time::Duration;
 
 use quiet_list::{QuietList, Select};
 use serde_json::{Value, json};
-use wx_utils::tasks::{sleep, spawn_for};
 use wxdragon::prelude::*;
 
-use super::App;
+use super::{App, MUSIC, PLAYERS, QUEUE};
 use super::choosers::one_of;
 use super::commands as id;
-use crate::library::{self, Entry, Listing, Source};
+use crate::library::{self, Entry, Listing, Part, Source};
 use crate::model::{Item, MediaType};
+use crate::rows::Rows;
 
 /// Rows from the end at which the next page is read.
 const AHEAD: usize = 40;
-/// How long the selection rests on a place before it opens, so arrowing past doesn't.
-const REST: Duration = Duration::from_millis(350);
-
-fn places() -> Vec<(&'static str, Source)> {
-    let library = |kind| Source::Library { kind, favorites: false };
-    vec![
-        ("Discover", Source::Discover),
-        ("Artists", library(MediaType::Artist)),
-        ("Albums", library(MediaType::Album)),
-        ("Tracks", library(MediaType::Track)),
-        ("Playlists", library(MediaType::Playlist)),
-        ("Radio stations", library(MediaType::Radio)),
-        ("Podcasts", library(MediaType::Podcast)),
-        ("Audiobooks", library(MediaType::Audiobook)),
-        ("Genres", library(MediaType::Genre)),
-        ("Favorites", Source::Favorites),
-        ("Recently played", Source::RecentlyPlayed),
-        ("In progress", Source::InProgress),
-        ("Browse music providers", Source::Browse(None)),
-    ]
-}
+const HOME_TITLE: &str = "Start";
 
 const SEARCH_KINDS: [(&str, Option<MediaType>); 9] = [
     ("Everything", None),
@@ -64,21 +43,23 @@ struct View {
 /// Where the user stays when a list opens.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Open {
-    /// Another place: there's nothing to go back to.
-    Place,
     /// Further in; going back returns here.
     Inside,
+    /// In place of the list that's open; going back skips that one.
+    Instead,
     /// The same list again.
     Again,
 }
 
 pub struct MusicPage {
     pub panel: Panel,
-    pub search: TextCtrl,
+    /// The search field and its kinds, only there while searching.
+    search_row: Panel,
+    search: TextCtrl,
     kind: Choice,
-    pub places: ListBox,
     heading: StaticText,
     pub list: QuietList<String>,
+    rows: Rc<RefCell<Rows>>,
     view: RefCell<Option<View>>,
     history: RefCell<Vec<View>>,
     /// Counts openings, so a slow answer doesn't replace what was opened after it.
@@ -92,7 +73,7 @@ fn keys(entries: &[Entry]) -> Vec<String> {
     let name = |entry: &Entry| match entry {
         Entry::Item(item) if !item.uri.is_empty() => item.uri.clone(),
         Entry::Item(item) => format!("{}/{}/{}", item.provider, item.item_id, item.name),
-        Entry::Link { title, .. } => format!("link {title}"),
+        Entry::Link { title, .. } | Entry::Part { title, .. } => format!("link {title}"),
     };
     entries
         .iter()
@@ -106,54 +87,47 @@ fn keys(entries: &[Entry]) -> Vec<String> {
 }
 
 impl MusicPage {
-    pub fn new(parent: &Notebook) -> Self {
+    pub fn new(parent: &Panel, rows: Rc<RefCell<Rows>>) -> Self {
         let panel = Panel::builder(parent).build();
         let gap = panel.from_dip_int(6);
-        let label = |text: &str| StaticText::builder(&panel).with_label(text).build();
 
-        let top = BoxSizer::builder(Orientation::Horizontal).build();
-        top.add(&label("&Search for:"), 0, SizerFlag::AlignCenterVertical | SizerFlag::Right, gap);
-        let search = TextCtrl::builder(&panel).with_style(TextCtrlStyle::ProcessEnter).build();
-        top.add(&search, 1, SizerFlag::AlignCenterVertical | SizerFlag::Right, gap);
-        top.add(&label("&Kind:"), 0, SizerFlag::AlignCenterVertical | SizerFlag::Right, gap);
-        let kind = Choice::builder(&panel)
+        let search_row = Panel::builder(&panel).build();
+        let label = |text: &str| StaticText::builder(&search_row).with_label(text).build();
+        let fields = BoxSizer::builder(Orientation::Horizontal).build();
+        fields.add(&label("&Search for:"), 0, SizerFlag::AlignCenterVertical | SizerFlag::Right, gap);
+        let search = TextCtrl::builder(&search_row).with_style(TextCtrlStyle::ProcessEnter).build();
+        fields.add(&search, 1, SizerFlag::AlignCenterVertical | SizerFlag::Right, gap);
+        fields.add(&label("&Kind:"), 0, SizerFlag::AlignCenterVertical | SizerFlag::Right, gap);
+        let kind = Choice::builder(&search_row)
             .with_choices(SEARCH_KINDS.iter().map(|(name, _)| (*name).to_owned()).collect())
             .with_selection(Some(0))
             .build();
-        top.add(&kind, 0, SizerFlag::AlignCenterVertical, 0);
+        fields.add(&kind, 0, SizerFlag::AlignCenterVertical, 0);
+        search_row.set_sizer(fields, true);
+        search_row.show(false);
 
-        let left = BoxSizer::builder(Orientation::Vertical).build();
-        left.add(&label("&Browse:"), 0, SizerFlag::Bottom, gap);
-        let places = ListBox::builder(&panel)
-            .with_choices(places().iter().map(|(name, _)| (*name).to_owned()).collect())
-            .with_size(Size::new(panel.from_dip_int(190), -1))
-            .build();
-        left.add(&places, 1, SizerFlag::Expand, 0);
-        let right = BoxSizer::builder(Orientation::Vertical).build();
-        let heading = label("Music");
-        right.add(&heading, 0, SizerFlag::Bottom | SizerFlag::Expand, gap);
-        let list = QuietList::new(&panel, "Music");
-        right.add(&list, 1, SizerFlag::Expand, 0);
-        let middle = BoxSizer::builder(Orientation::Horizontal).build();
-        middle.add_sizer(&left, 0, SizerFlag::Expand | SizerFlag::Right, gap);
-        middle.add_sizer(&right, 1, SizerFlag::Expand, 0);
-
+        let heading = StaticText::builder(&panel).with_label(HOME_TITLE).build();
+        let list = QuietList::new(&panel, HOME_TITLE);
         let sizer = BoxSizer::builder(Orientation::Vertical).build();
-        sizer.add_sizer(&top, 0, SizerFlag::Expand | SizerFlag::All, gap);
-        sizer.add_sizer(&middle, 1, SizerFlag::Expand | SizerFlag::All, gap);
+        sizer.add(&search_row, 0, SizerFlag::Expand | SizerFlag::All, gap);
+        sizer.add(&heading, 0, SizerFlag::Expand | SizerFlag::All, gap);
+        sizer.add(&list, 1, SizerFlag::Expand | SizerFlag::All, gap);
         panel.set_sizer(sizer, true);
-        Self {
+        let page = Self {
             panel,
+            search_row,
             search,
             kind,
-            places,
             heading,
             list,
+            rows,
             view: RefCell::default(),
             history: RefCell::default(),
             openings: Cell::new(0),
             loading_more: Cell::new(false),
-        }
+        };
+        page.reset();
+        page
     }
 
     pub fn bind(app: &Rc<App>) {
@@ -165,24 +139,15 @@ impl MusicPage {
             }
         });
         let weak = Rc::downgrade(app);
-        page.places.on_selection_changed(move |_| {
-            let Some(app) = weak.upgrade() else { return };
-            // Counts as an opening, so that only the last one arrowed to opens.
-            let opening = app.music.next_opening();
-            let weak = Rc::downgrade(&app);
-            spawn_for(&app.frame, async move {
-                sleep(REST).await;
-                if let Some(app) = weak.upgrade()
-                    && app.music.openings.get() == opening
-                {
-                    app.open_place(false);
-                }
-            });
-        });
-        let weak = Rc::downgrade(app);
-        page.places.on_item_double_clicked(move |_| {
-            if let Some(app) = weak.upgrade() {
-                app.open_place(true);
+        page.search_row.on_char_hook(move |event| {
+            let WindowEventData::Keyboard(key) = &event else { return };
+            if key.get_key_code() == Some(WXK_ESCAPE)
+                && let Some(app) = weak.upgrade()
+            {
+                event.skip(false);
+                app.leave_search();
+            } else {
+                event.skip(true);
             }
         });
         let weak = Rc::downgrade(app);
@@ -226,10 +191,11 @@ impl MusicPage {
                     if item.kind.opens() {
                         menu.append(id::OPEN, "&Open\tEnter", "", ItemKind::Normal);
                     }
-                    let editable = app.music.editable_playlist().is_some();
-                    append_item_commands(&menu, &item, editable);
+                    let view = app.music.view.borrow();
+                    let source = view.as_ref().map_or(&Source::Home, |v| &v.source);
+                    append_item_commands(&menu, &item, Over::Music(source));
                 }
-                Some(Entry::Link { .. }) => {
+                Some(Entry::Link { .. } | Entry::Part { .. }) => {
                     menu.append(id::OPEN, "&Open\tEnter", "", ItemKind::Normal);
                 }
                 None => return,
@@ -256,32 +222,67 @@ impl MusicPage {
 
     fn show(&self, view: View, select: Select<String>) {
         let mixed = view.source.mixed();
-        let labels = view.listing.entries.iter().map(|e| e.label(mixed));
+        let wording = self.rows.borrow();
+        let labels = view.listing.entries.iter().map(|e| e.label(&wording, mixed));
         let rows = keys(&view.listing.entries).into_iter().zip(labels).collect();
+        drop(wording);
         self.heading.set_label(&view.title.replace('&', "&&"));
         self.list.set_name(&view.title);
         *self.view.borrow_mut() = Some(view);
         self.list.update_labelled(rows, select);
+        // Not taken away from under someone typing.
+        let searching = self.showing(|s| matches!(s, Source::Search { .. }));
+        self.show_search(searching || self.search.has_focus() || self.kind.has_focus());
     }
 
-    /// Forgets everything, for another server or user.
+    /// Words the rows anew, after a change in what they say.
+    pub fn reword(&self) {
+        if let Some(view) = self.view.take() {
+            self.show(view, Select::Keep);
+        }
+    }
+
+    fn show_search(&self, on: bool) {
+        if self.search_row.is_shown() != on {
+            self.search_row.show(on);
+            self.panel.layout();
+        }
+    }
+
+    /// Whether `test` is true of what the open list shows.
+    fn showing(&self, test: impl FnOnce(&Source) -> bool) -> bool {
+        self.view.borrow().as_ref().is_some_and(|v| test(&v.source))
+    }
+
+    /// Back to the start list, with nothing to go back to.
     pub fn reset(&self) {
         self.next_opening();
         self.history.borrow_mut().clear();
-        *self.view.borrow_mut() = None;
-        self.list.update_labelled(Vec::new(), Select::Start);
+        let listing = Listing::whole(library::home());
+        self.show(View { title: HOME_TITLE.into(), source: Source::Home, listing, row: None }, Select::Start);
+    }
+
+    /// F6 and Tab stop here first while the search field is there.
+    pub fn in_search(&self) -> bool {
+        self.search.has_focus() || self.kind.has_focus()
     }
 }
 
-/// What can be done with `item`, as rows of a context menu.
-pub fn append_item_commands(menu: &Menu, item: &Item, in_own_playlist: bool) {
+/// Which list a context menu is over.
+#[derive(Clone, Copy)]
+pub enum Over<'a> {
+    Music(&'a Source),
+    Queue,
+}
+
+/// What can be done with `item`, as rows of a context menu. Only what applies to it there.
+pub fn append_item_commands(menu: &Menu, item: &Item, over: Over) {
     let add = |id, label: &str| {
         menu.append(id, label, "", ItemKind::Normal);
     };
-    let plays = item.playable && item.kind != MediaType::Folder;
-    if plays {
+    // The queue has its own ways to play what's in it.
+    if matches!(over, Over::Music(_)) && item.playable && item.kind != MediaType::Folder {
         add(id::PLAY, "&Play\tCtrl+Enter");
-        add(id::PLAY_REPLACE, "Play and &clear the queue");
         add(id::PLAY_NEXT, "Play &next\tCtrl+Shift+Enter");
         add(id::ADD_TO_QUEUE, "Add to the &queue\tShift+Enter");
         if matches!(item.kind, MediaType::Track | MediaType::Artist | MediaType::Album | MediaType::Playlist) {
@@ -298,38 +299,48 @@ pub fn append_item_commands(menu: &Menu, item: &Item, in_own_playlist: bool) {
     if item.kind == MediaType::Track {
         add(id::ADD_TO_PLAYLIST, "Add to a play&list…\tCtrl+L");
     }
-    if in_own_playlist {
+    if matches!(over, Over::Music(source) if source.editable_playlist().is_some()) {
         add(id::REMOVE_FROM_PLAYLIST, "Re&move from this playlist\tDelete");
     }
-    if !item.artists.is_empty() {
+    // Not to where the user is already.
+    let open = |other: &Item| matches!(over, Over::Music(Source::Inside(here)) if here.uri == other.uri);
+    if item.artists.first().is_some_and(|artist| !open(artist)) {
         add(id::GO_TO_ARTIST, "Go to the &artist");
     }
-    if item.album.is_some() {
+    if item.album.as_ref().is_some_and(|album| !open(album)) {
         add(id::GO_TO_ALBUM, "Go to the al&bum");
     }
-    if matches!(item.kind, MediaType::Track | MediaType::Artist) {
-        add(id::SIMILAR, "&Similar");
+    // An artist has its similar ones inside.
+    if item.kind == MediaType::Track {
+        add(id::SIMILAR, "&Similar tracks");
     }
 }
 
 impl App {
-    /// Opens the place selected in the list of places.
-    pub fn open_place(self: &Rc<Self>, focus: bool) {
-        let chosen = self.music.places.get_selection().unwrap_or(0) as usize;
-        if let Some((title, source)) = places().into_iter().nth(chosen) {
-            self.open(source, title, Open::Place);
-        }
-        if focus {
-            self.music.list.set_focus();
+    /// Goes to the start list, wherever the user is.
+    pub fn go_home(self: &Rc<Self>) {
+        let was_there = self.music.list.has_focus();
+        self.show_page(MUSIC);
+        self.music.reset();
+        self.status(HOME_TITLE);
+        if was_there {
+            // The list keeps the focus, so only the row would be read.
+            self.speech.say_after(HOME_TITLE);
         }
     }
 
-    /// Opens the first place, when there's nothing open yet.
-    pub fn open_first(self: &Rc<Self>) {
-        if self.music.view.borrow().is_none() {
-            self.music.places.set_selection(0, true);
-            self.open_place(false);
-        }
+    /// Brings up the search field.
+    pub fn start_search(self: &Rc<Self>) {
+        self.show_page(MUSIC);
+        self.music.show_search(true);
+        self.music.search.set_focus();
+        self.music.search.select_all();
+    }
+
+    /// Escape in the search field: back to the list, and the field goes unless results are open.
+    fn leave_search(&self) {
+        self.music.list.set_focus();
+        self.music.show_search(self.music.showing(|s| matches!(s, Source::Search { .. })));
     }
 
     pub fn search(self: &Rc<Self>) {
@@ -340,8 +351,9 @@ impl App {
         let chosen = self.music.kind.get_selection().unwrap_or(0) as usize;
         let kind = SEARCH_KINDS.get(chosen).and_then(|(_, kind)| *kind);
         let title = format!("Results for {text}");
-        self.music.list.set_focus();
-        self.open(Source::Search { text, kind }, &title, Open::Inside);
+        // Going back from the second search leads to where the first one started.
+        let again = self.music.showing(|s| matches!(s, Source::Search { .. }));
+        self.open(Source::Search { text, kind }, &title, if again { Open::Instead } else { Open::Inside });
     }
 
     pub fn open(self: &Rc<Self>, source: Source, title: &str, how: Open) {
@@ -364,13 +376,11 @@ impl App {
             };
             let select = match how {
                 Open::Again => Select::Keep,
-                Open::Place | Open::Inside => Select::Start,
+                Open::Inside | Open::Instead => Select::Start,
             };
             let row = page.list.selected();
-            match (how, page.view.take()) {
-                (Open::Place, _) => page.history.borrow_mut().clear(),
-                (Open::Inside, Some(view)) => page.history.borrow_mut().push(View { row, ..view }),
-                _ => {}
+            if let (Open::Inside, Some(view)) = (how, page.view.take()) {
+                page.history.borrow_mut().push(View { row, ..view });
             }
             let count = listing.entries.len();
             let more = if listing.next.is_some() { " or more" } else { "" };
@@ -380,9 +390,13 @@ impl App {
                 _ => format!("{title}: {count}{more} items"),
             };
             page.show(View { title, source, listing, row: None }, select);
+            if count > 0 && page.in_search() && page.showing(|s| matches!(s, Source::Search { .. })) {
+                // Found something, so on to it. Otherwise the user can change what they typed.
+                page.list.set_focus();
+            }
             app.status(&summary);
             // The row the user lands on is read by itself; the title says what list it's in.
-            if page.list.has_focus() && how == Open::Inside || count == 0 {
+            if page.list.has_focus() && how != Open::Again || count == 0 {
                 app.speech.say_after(&summary);
             }
         });
@@ -421,7 +435,7 @@ impl App {
     pub fn go_back(self: &Rc<Self>) {
         let page = &self.music;
         let Some(mut view) = page.history.borrow_mut().pop() else {
-            page.places.set_focus();
+            self.speech.say("This is the start");
             return;
         };
         page.next_opening();
@@ -434,15 +448,17 @@ impl App {
 
     pub fn refresh_music(self: &Rc<Self>) {
         let view = self.music.view.borrow().as_ref().map(|v| (v.source.clone(), v.title.clone()));
-        match view {
-            Some((source, title)) => self.open(source, &title, Open::Again),
-            None => self.open_first(),
+        if let Some((source, title)) = view.filter(|(source, _)| *source != Source::Home) {
+            self.open(source, &title, Open::Again);
         }
     }
 
     /// Enter: goes into what has something inside, and plays the rest.
     pub fn open_or_play(self: &Rc<Self>) {
         match self.music.entry() {
+            Some(Entry::Part { part: Part::Search, .. }) => self.start_search(),
+            Some(Entry::Part { part: Part::Queue, .. }) => self.show_page(QUEUE),
+            Some(Entry::Part { part: Part::Players, .. }) => self.show_page(PLAYERS),
             Some(Entry::Link { title, source }) => self.open(source, &title, Open::Inside),
             Some(Entry::Item(item)) if item.kind == MediaType::Folder => {
                 self.open(Source::Browse(item.path.clone()), &item.name, Open::Inside);
@@ -461,16 +477,15 @@ impl App {
     }
 
     pub fn open_item(self: &Rc<Self>, item: &Item) {
-        self.pages.set_selection(0);
-        self.music.list.set_focus();
+        self.show_page(MUSIC);
         self.open(Source::Inside(Box::new(item.clone())), &item.title(), Open::Inside);
     }
 
     /// The item a command is about: the row the user is on, in the page that's open.
     pub fn item_meant(&self) -> Option<Item> {
-        match self.pages.selection() {
-            0 => self.music.entry().and_then(|e| e.item().cloned()),
-            1 => self.queue.selected().and_then(|i| i.media),
+        match self.pages.open() {
+            MUSIC => self.music.entry().and_then(|e| e.item().cloned()),
+            QUEUE => self.queue.selected().and_then(|i| i.media),
             _ => None,
         }
         .filter(|i| i.kind != MediaType::Folder)
@@ -596,15 +611,12 @@ impl App {
     }
 
     pub fn show_similar(self: &Rc<Self>) {
-        let Some(item) = self.item_meant() else { return self.report("Choose a track or an artist first") };
-        let title = format!("Similar to {}", item.name);
-        let source = match item.kind {
-            MediaType::Track => Source::SimilarTracks(Box::new(item)),
-            MediaType::Artist => Source::SimilarArtists(Box::new(item)),
-            _ => return self.report("Choose a track or an artist first"),
+        let Some(item) = self.item_meant().filter(|i| i.kind == MediaType::Track) else {
+            return self.report("Choose a track first");
         };
-        self.pages.set_selection(0);
-        self.music.list.set_focus();
+        let title = format!("Similar to {}", item.name);
+        let source = Source::SimilarTracks(Box::new(item));
+        self.show_page(MUSIC);
         self.open(source, &title, Open::Inside);
     }
 }

@@ -1,18 +1,21 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use clap::Parser;
+use monsun::cli::Args;
 use monsun::config::Config;
-use monsun::{autostart, instance, logging, secrets, ui};
-
-/// Command-line flag: forget the sign-in, for the uninstaller.
-const FORGET_ARG: &str = "--forget";
+use monsun::{instance, logging, secrets, ui};
+use windows_sys::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
 
 fn main() {
-    let asked = |arg: &str| std::env::args().any(|a| a == arg);
-    if asked(instance::EXIT_ARG) {
+    // A Windows program has no console of its own: --help goes to the one it was typed in, if any.
+    // SAFETY: a plain call; without a console it only fails.
+    unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
+    let args = Args::parse();
+    if args.exit {
         // For the installer: nothing to see, and the exit code tells.
         std::process::exit(i32::from(!instance::request_exit()));
     }
-    if asked(FORGET_ARG) {
+    if args.forget {
         std::process::exit(i32::from(secrets::clear(&Config::load().server_id).is_err()));
     }
     let Some(instance) = instance::Instance::claim() else {
@@ -26,7 +29,7 @@ fn main() {
         hook(panic);
     }));
     tracing::info!("Monsun {} starting", env!("CARGO_PKG_VERSION"));
-    if let Err(e) = ui::run(instance, asked(autostart::TRAY_ARG)) {
+    if let Err(e) = ui::run(instance, args.tray) {
         tracing::error!("{e:#}");
         std::process::exit(1);
     }

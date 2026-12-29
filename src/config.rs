@@ -7,6 +7,8 @@ use std::path::PathBuf;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
+use crate::rows::Details;
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
@@ -32,6 +34,12 @@ pub struct Config {
     pub keep_in_tray: bool,
     /// Say the new track when the selected player moves to one.
     pub announce_tracks: bool,
+    /// What rows of music say.
+    pub details: Details,
+    /// How much the volume keys change it, in percent.
+    pub volume_step: u8,
+    /// How far the skip keys move in the track, in seconds.
+    pub skip_seconds: u16,
     /// Hotkeys the user changed, by action. An empty chord means none.
     pub hotkeys: BTreeMap<String, String>,
     pub window: Option<[i32; 4]>,
@@ -54,6 +62,9 @@ impl Default for Config {
             selected_player: None,
             keep_in_tray: true,
             announce_tracks: false,
+            details: Details::default(),
+            volume_step: 5,
+            skip_seconds: 10,
             hotkeys: BTreeMap::new(),
             window: None,
             maximized: false,

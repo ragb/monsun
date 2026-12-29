@@ -9,8 +9,6 @@ use windows_sys::Win32::System::Threading::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow};
 
-/// Command-line flag: ask the running copy to quit, and wait for it.
-pub const EXIT_ARG: &str = "--exit";
 const EXIT_WAIT: Duration = Duration::from_secs(10);
 
 fn event_name(kind: &str) -> Vec<u16> {

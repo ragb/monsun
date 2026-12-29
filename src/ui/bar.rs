@@ -1,4 +1,4 @@
-//! The controls of the selected player, under the pages.
+//! What the selected player plays: a button in the window, and the window of controls it opens.
 
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
@@ -10,7 +10,7 @@ use wx_utils::tasks::{sleep, spawn_for};
 use wxdragon::prelude::*;
 
 use super::App;
-use super::commands as id;
+use super::commands::{self, self as id};
 use crate::model::{PlayState, Repeat};
 
 /// How long a slider rests before its value is sent, so holding an arrow key sends one.
@@ -19,9 +19,42 @@ const SETTLE: Duration = Duration::from_millis(250);
 /// doesn't jump back while they're moving it.
 const HOLD: Duration = Duration::from_secs(2);
 
+/// The button that says what's playing.
+pub struct NowPlaying {
+    pub button: Button,
+    /// What it says, without and with the volume.
+    text: RefCell<(String, String)>,
+}
+
+impl NowPlaying {
+    pub fn new(panel: &Panel) -> Self {
+        // A size of its own, or a long title would widen the window.
+        let button = Button::builder(panel)
+            .with_label("Not connected")
+            .with_size(Size::new(panel.from_dip_int(200), -1))
+            .with_style(ButtonStyle::Left)
+            .build();
+        button.set_tooltip("Opens the player's controls");
+        Self { button, text: RefCell::default() }
+    }
+
+    fn show(&self, text: String, volume: &str) {
+        let full = format!("{text}{volume}");
+        let shown = self.text.borrow().clone();
+        // Screen readers read the whole button when it changes under them. The volume is said
+        // by itself as it changes, and goes in here once they've moved on.
+        if shown.1 == full || (shown.0 == text && self.button.has_focus()) {
+            return;
+        }
+        self.button.set_label(&full.replace('&', "&&"));
+        self.text.replace((text, full));
+    }
+}
+
+/// The controls in the player window, while it's open.
 pub struct Bar {
-    pub player: Choice,
-    pub now_playing: TextCtrl,
+    player: Choice,
+    now_playing: TextCtrl,
     previous: Button,
     play: Button,
     next: Button,
@@ -35,8 +68,6 @@ pub struct Bar {
     rows: RefCell<Vec<(String, String)>>,
     length: Cell<f64>,
     volume_moved: Cell<Option<Instant>>,
-    /// Counts slider moves, so only the last one is sent.
-    moves: Cell<u64>,
 }
 
 fn has_focus(widget: &impl WxWidget) -> bool {
@@ -51,34 +82,39 @@ fn has_focus(widget: &impl WxWidget) -> bool {
 }
 
 impl Bar {
-    pub fn new(panel: &Panel) -> (Self, BoxSizer) {
-        let gap = panel.from_dip_int(6);
+    fn new(dialog: &Dialog) -> (Self, BoxSizer) {
+        let gap = dialog.from_dip_int(8);
+        let sizer = BoxSizer::builder(Orientation::Vertical).build();
         let row = || BoxSizer::builder(Orientation::Horizontal).build();
         let label = |row: &BoxSizer, text: &str| {
-            let label = StaticText::builder(panel).with_label(text).build();
+            let label = StaticText::builder(dialog).with_label(text).build();
             row.add(&label, 0, SizerFlag::AlignCenterVertical | SizerFlag::Right, gap);
         };
 
         let first = row();
         label(&first, "Pla&yer:");
-        let player = Choice::builder(panel).with_size(Size::new(panel.from_dip_int(200), -1)).build();
-        first.add(&player, 0, SizerFlag::AlignCenterVertical | SizerFlag::Right, gap * 2);
-        label(&first, "&Now playing:");
-        let now_playing = TextCtrl::builder(panel).with_style(TextCtrlStyle::ReadOnly).build();
-        first.add(&now_playing, 1, SizerFlag::AlignCenterVertical, 0);
-
+        let player = Choice::builder(dialog).build();
+        first.add(&player, 1, SizerFlag::AlignCenterVertical, 0);
         let second = row();
+        label(&second, "&Now playing:");
+        let now_playing = TextCtrl::builder(dialog)
+            .with_size(Size::new(dialog.from_dip_int(360), -1))
+            .with_style(TextCtrlStyle::ReadOnly)
+            .build();
+        second.add(&now_playing, 1, SizerFlag::AlignCenterVertical, 0);
+
+        let buttons = row();
         let button = |text: &str| {
-            let button = Button::builder(panel).with_label(text).build();
-            second.add(&button, 0, SizerFlag::AlignCenterVertical | SizerFlag::Right, gap);
+            let button = Button::builder(dialog).with_label(text).build();
+            buttons.add(&button, 0, SizerFlag::AlignCenterVertical | SizerFlag::Right, gap);
             button
         };
-        let previous = button("Previous");
-        let play = button("Play");
-        let next = button("Next");
-        let stop = button("Stop");
+        let previous = button("Pre&vious");
+        let play = button("&Play");
+        let next = button("Ne&xt");
+        let stop = button("&Stop");
         let slider = |name: &str, max: f64, step: f64, page: f64, unit: &str| {
-            ExactSlider::builder(panel)
+            ExactSlider::builder(dialog)
                 .with_name(name)
                 .with_range(0.0, max)
                 .with_resolution(1.0)
@@ -91,26 +127,29 @@ impl Bar {
                 .expect("the ranges are valid")
         };
         let position = slider("Position", 1.0, 5.0, 30.0, "sec");
-        second.add(&position, 2, SizerFlag::AlignCenterVertical | SizerFlag::Right, gap);
         let volume = slider("Volume", 100.0, 2.0, 10.0, "%");
-        second.add(&volume, 1, SizerFlag::AlignCenterVertical | SizerFlag::Right, gap);
+        let options = row();
         let check = |text: &str| {
-            let check = CheckBox::builder(panel).with_label(text).build();
-            second.add(&check, 0, SizerFlag::AlignCenterVertical | SizerFlag::Right, gap);
+            let check = CheckBox::builder(dialog).with_label(text).build();
+            options.add(&check, 0, SizerFlag::AlignCenterVertical | SizerFlag::Right, gap * 2);
             check
         };
-        let mute = check("Mute");
-        let shuffle = check("Shuffle");
-        label(&second, "Repeat:");
-        let repeat = Choice::builder(panel)
+        let mute = check("&Mute");
+        let shuffle = check("S&huffle");
+        label(&options, "&Repeat:");
+        let repeat = Choice::builder(dialog)
             .with_choices(Repeat::ALL.iter().map(|r| r.label().to_owned()).collect())
             .with_selection(Some(0))
             .build();
-        second.add(&repeat, 0, SizerFlag::AlignCenterVertical, 0);
+        options.add(&repeat, 0, SizerFlag::AlignCenterVertical, 0);
 
-        let sizer = BoxSizer::builder(Orientation::Vertical).build();
-        sizer.add_sizer(&first, 0, SizerFlag::Expand | SizerFlag::Bottom, gap);
-        sizer.add_sizer(&second, 0, SizerFlag::Expand, 0);
+        for row in [&first, &second, &buttons] {
+            sizer.add_sizer(row, 0, SizerFlag::Expand | SizerFlag::All, gap);
+        }
+        for slider in [&position, &volume] {
+            sizer.add(slider, 0, SizerFlag::Expand | SizerFlag::All, gap);
+        }
+        sizer.add_sizer(&options, 0, SizerFlag::Expand | SizerFlag::All, gap);
         let bar = Self {
             player,
             now_playing,
@@ -126,28 +165,12 @@ impl Bar {
             rows: RefCell::default(),
             length: Cell::new(1.0),
             volume_moved: Cell::new(None),
-            moves: Cell::new(0),
         };
         (bar, sizer)
     }
 
-    pub fn has_focus(&self) -> bool {
-        let controls: [&dyn WxWidget; 9] = [
-            &self.player,
-            &self.now_playing,
-            &self.previous,
-            &self.play,
-            &self.next,
-            &self.stop,
-            &self.mute,
-            &self.shuffle,
-            &self.repeat,
-        ];
-        controls.iter().any(|c| c.has_focus()) || has_focus(&self.position) || has_focus(&self.volume)
-    }
-
-    pub fn bind(app: &Rc<App>) {
-        let bar = &app.bar;
+    fn bind(self: &Rc<Self>, app: &Rc<App>) {
+        let bar = self;
         let run = |command: Id| {
             let weak = Rc::downgrade(app);
             move |_: wxdragon::event::button_events::ButtonEventData| {
@@ -162,10 +185,11 @@ impl Bar {
         bar.stop.on_click(run(id::STOP));
 
         let weak = Rc::downgrade(app);
+        let this = Rc::downgrade(bar);
         bar.player.on_selection_changed(move |_| {
-            let Some(app) = weak.upgrade() else { return };
-            let chosen = app.bar.player.get_selection().map(|i| i as usize);
-            let chosen = chosen.and_then(|i| app.bar.rows.borrow().get(i).map(|(id, _)| id.clone()));
+            let (Some(app), Some(bar)) = (weak.upgrade(), this.upgrade()) else { return };
+            let chosen = bar.player.get_selection().map(|i| i as usize);
+            let chosen = chosen.and_then(|i| bar.rows.borrow().get(i).map(|(id, _)| id.clone()));
             if let Some(chosen) = chosen {
                 app.select_player(&chosen, false);
             }
@@ -175,16 +199,20 @@ impl Bar {
         let weak = Rc::downgrade(app);
         bar.shuffle.on_toggled(move |_| with(&weak, |app| app.command(id::SHUFFLE)));
         let weak = Rc::downgrade(app);
+        let repeat = bar.repeat;
         bar.repeat.on_selection_changed(move |_| {
             with(&weak, |app| {
-                let i = app.bar.repeat.get_selection().unwrap_or(0) as usize;
+                let i = repeat.get_selection().unwrap_or(0) as usize;
                 app.set_repeat(Repeat::ALL.get(i).copied().unwrap_or_default());
             });
         });
         let weak = Rc::downgrade(app);
+        let this = Rc::downgrade(bar);
         bar.volume.on_value_changed(move |value| {
+            if let Some(bar) = this.upgrade() {
+                bar.volume_moved.set(Some(Instant::now()));
+            }
             with(&weak, |app| {
-                app.bar.volume_moved.set(Some(Instant::now()));
                 app.once_settled(move |app| {
                     if let Some(player) = app.selected() {
                         app.set_volume(&player, value as u8);
@@ -212,25 +240,103 @@ fn with(app: &Weak<App>, act: impl FnOnce(&Rc<App>)) {
     }
 }
 
+/// The command a key stands for in the player window. The keys are the menus' own, which only
+/// work in the main window.
+fn command_of(key: &wxdragon::event::KeyboardEvent) -> Option<Id> {
+    let code = key.get_key_code()?;
+    let letter = u32::try_from(code).ok().and_then(char::from_u32);
+    Some(match (code, key.control_down(), key.shift_down(), key.alt_down()) {
+        (WXK_F8, false, false, false) => id::PLAY_PAUSE,
+        (WXK_F8, false, true, false) => id::STOP,
+        (WXK_F7, false, false, false) => id::PREVIOUS,
+        (WXK_F9, false, false, false) => id::NEXT,
+        (WXK_F7, false, true, false) => id::REWIND,
+        (WXK_F9, false, true, false) => id::FORWARD,
+        (WXK_UP, true, false, false) => id::VOLUME_UP,
+        (WXK_DOWN, true, false, false) => id::VOLUME_DOWN,
+        (_, true, false, false) => match letter? {
+            'M' => id::MUTE,
+            'T' => id::WHATS_PLAYING,
+            'P' => id::NEXT_PLAYER,
+            'H' => id::SHUFFLE,
+            _ => return None,
+        },
+        _ => return None,
+    })
+}
+
 impl App {
+    /// Shows the player's controls until the user closes them, and goes back to the list.
+    pub fn player_window(self: &Rc<Self>) {
+        if self.bar.borrow().is_some() {
+            return;
+        }
+        let dialog = Dialog::builder(&self.frame, "Player controls").build();
+        let (bar, sizer) = Bar::new(&dialog);
+        let bar = Rc::new(bar);
+        let close = Button::builder(&dialog).with_id(ID_CANCEL).with_label("&Close").build();
+        wx_utils::add_single_button_footer(sizer, close);
+        dialog.set_escape_id(ID_CANCEL);
+        bar.bind(self);
+        self.bar.replace(Some(Rc::clone(&bar)));
+        self.refresh_bar();
+        dialog.set_sizer_and_fit(sizer, true);
+        dialog.centre();
+        let weak = Rc::downgrade(self);
+        dialog.on_char_hook(move |event| {
+            let WindowEventData::Keyboard(key) = &event else { return };
+            let command = command_of(key);
+            event.skip(command.is_none());
+            if let Some(command) = command {
+                with(&weak, |app| app.command(command));
+            }
+        });
+        bar.play.set_focus();
+        dialog.show_modal();
+        self.bar.take();
+        dialog.destroy();
+        self.focus_list();
+    }
+
     fn once_settled(self: &Rc<Self>, act: impl FnOnce(&Rc<Self>) + 'static) {
-        let this = self.bar.moves.get() + 1;
-        self.bar.moves.set(this);
+        let this = self.slider_moves.get() + 1;
+        self.slider_moves.set(this);
         let weak = Rc::downgrade(self);
         spawn_for(&self.frame, async move {
             sleep(SETTLE).await;
             with(&weak, |app| {
-                if app.bar.moves.get() == this {
+                if app.slider_moves.get() == this {
                     act(app);
                 }
             });
         });
     }
 
+    /// Brings the button up to date with what's playing.
+    pub fn refresh_now(&self) {
+        let Some(player) = self.selected() else { return self.now.show(self.now_playing_text(), "") };
+        let live = self.live.borrow();
+        let leader = live.leader(&player);
+        let text = match leader.now_playing() {
+            Some(text) => {
+                let word = if leader.state == PlayState::Playing { "playing" } else { leader.state.word() };
+                format!("{text}, {word} on {}", player.name)
+            }
+            None => format!("Nothing playing on {}", player.name),
+        };
+        let volume = match player.shown_volume() {
+            _ if player.muted => ", muted".into(),
+            Some(volume) => format!(", volume {volume}%"),
+            None => String::new(),
+        };
+        drop(live);
+        self.now.show(text, &volume);
+    }
+
     /// Brings the controls up to date. Only what changed is touched, since screen readers
     /// speak up when the control they're on changes.
-    pub fn refresh_bar(self: &Rc<Self>) {
-        let bar = &self.bar;
+    pub fn refresh_bar(&self) {
+        let Some(bar) = self.bar.borrow().clone() else { return };
         let live = self.live.borrow();
         let selected = self.selected();
         let here = self.here_id();
@@ -256,7 +362,7 @@ impl App {
             bar.now_playing.change_value(&text);
         }
         let playing = selected.as_ref().is_some_and(|p| p.state == PlayState::Playing);
-        let action = if playing { "Pause" } else { "Play" };
+        let action = if playing { "&Pause" } else { "&Play" };
         if bar.play.get_label() != action {
             bar.play.set_label(action);
         }
@@ -283,27 +389,32 @@ impl App {
         if bar.repeat.get_selection() != Some(repeat_row) {
             bar.repeat.set_selection(repeat_row);
         }
-        if let Some(menu) = self.frame.get_menu_bar() {
-            menu.check_item(id::SHUFFLE, shuffle);
-            menu.check_item(
-                match repeat {
-                    Repeat::Off => id::REPEAT_OFF,
-                    Repeat::One => id::REPEAT_ONE,
-                    Repeat::All => id::REPEAT_ALL,
-                },
-                true,
-            );
-            menu.check_item(id::AUTOPLAY, queue.is_some_and(|q| q.autoplay));
-            menu.check_item(id::PLAY_HERE, self.config.borrow().player_enabled);
-        }
         drop(live);
         self.refresh_position();
     }
 
+    /// Ticks the menu items that are on.
+    pub fn refresh_menu(&self) {
+        let Some(menu) = self.frame.get_menu_bar() else { return };
+        let queue = self.queue_id().and_then(|q| self.live.borrow().queues.get(&q).cloned());
+        menu.check_item(id::SHUFFLE, queue.as_ref().is_some_and(|q| q.shuffle));
+        menu.check_item(
+            match queue.as_ref().map(|q| q.repeat).unwrap_or_default() {
+                Repeat::Off => id::REPEAT_OFF,
+                Repeat::One => id::REPEAT_ONE,
+                Repeat::All => id::REPEAT_ALL,
+            },
+            true,
+        );
+        menu.check_item(id::AUTOPLAY, queue.is_some_and(|q| q.autoplay));
+        let config = self.config.borrow();
+        commands::show_account(&menu, self.account.borrow().as_ref().map(|_| config.user_name.as_str()));
+    }
+
     /// Moves the position slider along. Left alone while the user is on it, or a screen
     /// reader would read every second out.
-    pub fn refresh_position(self: &Rc<Self>) {
-        let bar = &self.bar;
+    pub fn refresh_position(&self) {
+        let Some(bar) = self.bar.borrow().clone() else { return };
         if has_focus(&bar.position) || bar.position.is_editing() {
             return;
         }

@@ -97,7 +97,7 @@ Function OptionsPage
   Pop $LoginBox
   ${NSD_SetState} $LoginBox $StartAtLogin
   ${NSD_CreateLabel} 0 40u 100% 24u "A Start menu shortcut is always created. You can change \
-      start at login later in Monsun, in its settings."
+      start at login later in Monsun, in its preferences."
   Pop $0
   ${NSD_SetFocus} $DesktopBox
   nsDialogs::Show

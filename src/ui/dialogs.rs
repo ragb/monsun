@@ -13,10 +13,10 @@ use wxdragon::prelude::*;
 
 /// Shows a dialog of wx-utils and gets rid of it after. Some of them (as of 0.5.3) are only
 /// hidden when they close, and then count as the open dialog for good.
-fn shown<T>(frame: &Frame, show: impl FnOnce() -> T) -> T {
+fn shown<T>(parent: &dyn WxWidget, show: impl FnOnce() -> T) -> T {
     let answer = show();
     // The name wxWidgets gives every dialog.
-    if let Some(left) = frame.find_window_by_name("dialog").filter(|d| !d.is_shown()) {
+    if let Some(left) = parent.find_window_by_name("dialog").filter(|d| !d.is_shown()) {
         left.destroy();
     }
     answer
@@ -52,8 +52,9 @@ pub fn number(frame: &Frame, title: &str, label: &str, max: i32, initial: i32) -
     shown(frame, || wx_utils::prompt_number(frame, title, label, "OK", 0, max, initial))
 }
 
-pub fn shortcuts<M: ShortcutModel + 'static>(frame: &Frame, current: &M) -> Option<M> {
-    shown(frame, || prompt_for_shortcuts(frame, current))
+/// `parent` must not have the name dialogs have, or it'd be taken for what's left over.
+pub fn shortcuts<M: ShortcutModel + 'static>(parent: &dyn WxWidget, current: &M) -> Option<M> {
+    shown(parent, || prompt_for_shortcuts(parent, current))
 }
 
 /// The dialogs on screen, or hidden with the window: windows with a title bar that belong to another.

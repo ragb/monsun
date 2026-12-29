@@ -147,12 +147,37 @@ pub struct Item {
     /// How far an episode or audiobook has been played.
     pub resume_seconds: Option<f64>,
     pub fully_played: bool,
+    /// The providers that have it, by ID.
+    pub sources: Vec<String>,
+    /// The best sound any of them has: "FLAC 44.1 kHz 16 bit".
+    pub quality: Option<String>,
+    pub track_number: Option<i64>,
+    pub disc_number: Option<i64>,
+}
+
+/// Words for an audio format, with a rank to choose the best by. `None` while the server doesn't know it.
+fn quality(format: &Value) -> Option<((bool, i64, i64), String)> {
+    let codec = some_text(format, "content_type").filter(|c| c != "?")?;
+    let value = |key| format.get(key).and_then(Value::as_i64).unwrap_or(0);
+    let lossless = ["flac", "alac", "wav", "aiff", "dsf", "ape", "wv", "wavpack", "tak"].contains(&codec.as_str());
+    let name = codec.to_uppercase();
+    let (rate, depth, bits) = (value("sample_rate"), value("bit_depth"), value("bit_rate"));
+    Some(if lossless {
+        ((true, rate, depth), format!("{name} {} kHz {depth} bit", rate as f64 / 1000.0))
+    } else if bits > 0 {
+        ((false, bits, 0), format!("{name} {bits} kbps"))
+    } else {
+        ((false, 0, 0), name)
+    })
 }
 
 impl Item {
     pub fn parse(v: &Value) -> Option<Self> {
         let name = some_text(v, "name").or_else(|| some_text(v, "title"))?;
         let nested = v.get("artists").and_then(Value::as_array);
+        let mappings = || v.get("provider_mappings").and_then(Value::as_array).into_iter().flatten();
+        let best = mappings().filter_map(|m| quality(m.get("audio_format")?)).max_by_key(|(rank, _)| *rank);
+        let count = |key| v.get(key).and_then(Value::as_i64).filter(|n| *n > 0);
         Some(Self {
             uri: text(v, "uri"),
             item_id: match v.get("item_id") {
@@ -176,6 +201,10 @@ impl Item {
             position: v.get("position").and_then(Value::as_i64),
             resume_seconds: number(v, "resume_position_ms").filter(|p| *p > 0.0).map(|p| p / 1000.0),
             fully_played: flag(v, "fully_played"),
+            sources: mappings().filter_map(|m| some_text(m, "provider_instance")).collect(),
+            quality: best.map(|(_, words)| words),
+            track_number: count("track_number"),
+            disc_number: count("disc_number"),
         })
     }
 
@@ -196,39 +225,13 @@ impl Item {
         self.artists.iter().map(|a| a.name.as_str()).collect::<Vec<_>>().join(", ")
     }
 
-    /// The item as a line in a list: what tells rows apart first, details after.
-    /// `mixed` lists say what each row is.
-    pub fn label(&self, mixed: bool) -> String {
-        let mut parts = vec![self.title()];
-        if !self.artists.is_empty() {
-            parts.push(self.artist_names());
-        }
-        if mixed && self.kind != MediaType::Folder {
-            parts.push(self.kind.word().to_owned());
-        }
-        if self.kind == MediaType::Track
-            && let Some(album) = &self.album
-        {
-            parts.push(album.name.clone());
-        }
-        if let Some(year) = self.year {
-            parts.push(year.to_string());
-        }
-        if let Some(seconds) = self.seconds {
-            parts.push(duration(seconds));
-        }
-        if self.fully_played {
-            parts.push("played".into());
-        } else if let Some(resume) = self.resume_seconds {
-            parts.push(format!("played up to {}", duration(resume)));
-        }
-        if self.favorite {
-            parts.push("favorite".into());
-        }
-        if !self.available {
-            parts.push("unavailable".into());
-        }
-        parts.join(", ")
+    /// "track 3", or "disc 2 track 3" from the second disc on.
+    pub fn number(&self) -> Option<String> {
+        let track = self.track_number?;
+        Some(match self.disc_number {
+            Some(disc) if disc > 1 => format!("disc {disc} track {track}"),
+            _ => format!("track {track}"),
+        })
     }
 }
 
@@ -471,20 +474,6 @@ impl QueueItem {
             media: v.get("media_item").and_then(Item::parse),
         })
     }
-
-    pub fn label(&self) -> String {
-        let mut label = match &self.media {
-            Some(item) => item.label(false),
-            None => match self.seconds {
-                Some(seconds) => format!("{}, {}", self.name, duration(seconds)),
-                None => self.name.clone(),
-            },
-        };
-        if !self.available {
-            label.push_str(", unavailable");
-        }
-        label
-    }
 }
 
 #[cfg(test)]
@@ -501,27 +490,13 @@ mod tests {
     }
 
     #[test]
-    fn a_track_reads_name_first() {
-        let track = Item::parse(&json!({
-            "item_id": 12, "provider": "library", "name": "So What", "version": "Live", "media_type": "track",
-            "uri": "library://track/12", "duration": 545, "favorite": true,
-            "artists": [{"name": "Miles Davis", "media_type": "artist", "item_id": "1"}],
-            "album": {"name": "Kind of Blue", "media_type": "album"},
-        }))
-        .unwrap();
-        assert_eq!(track.item_id, "12");
-        assert_eq!(track.label(false), "So What (Live), Miles Davis, Kind of Blue, 9 min 5 sec, favorite");
-        assert_eq!(track.label(true), "So What (Live), Miles Davis, track, Kind of Blue, 9 min 5 sec, favorite");
-    }
-
-    #[test]
     fn nulls_and_unknown_kinds_are_survived() {
         let item = Item::parse(&json!({
             "name": "X", "media_type": "hologram", "artists": null, "album": null, "duration": null, "favorite": null,
         }))
         .unwrap();
         assert_eq!(item.kind, MediaType::Other);
-        assert_eq!(item.label(false), "X");
+        assert_eq!(item.title(), "X");
         assert!(Item::parse(&json!({"name": null})).is_none());
     }
 

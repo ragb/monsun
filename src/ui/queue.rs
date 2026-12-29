@@ -10,10 +10,12 @@ use wxdragon::prelude::*;
 use super::App;
 use super::commands as id;
 use crate::model::QueueItem;
+use crate::rows::Rows;
 
 pub struct QueuePage {
     pub panel: Panel,
     pub list: QuietList<String>,
+    rows: Rc<RefCell<Rows>>,
     items: RefCell<Vec<QueueItem>>,
     /// The queue whose items are shown.
     shown: RefCell<Option<String>>,
@@ -24,7 +26,7 @@ pub struct QueuePage {
 }
 
 impl QueuePage {
-    pub fn new(parent: &Notebook) -> Self {
+    pub fn new(parent: &Panel, rows: Rc<RefCell<Rows>>) -> Self {
         let panel = Panel::builder(parent).build();
         let label = StaticText::builder(&panel).with_label("Queue:").build();
         let list = QuietList::new(&panel, "Queue");
@@ -36,6 +38,7 @@ impl QueuePage {
         Self {
             panel,
             list,
+            rows,
             items: RefCell::default(),
             shown: RefCell::default(),
             current: RefCell::default(),
@@ -53,6 +56,7 @@ impl QueuePage {
                     app.play_queue_item();
                     return true;
                 }
+                (WXK_BACK, false, false, false) => id::BACK,
                 (WXK_DELETE | WXK_NUMPAD_DELETE, false, false, false) => id::QUEUE_REMOVE,
                 (WXK_UP, false, false, true) => id::QUEUE_UP,
                 (WXK_DOWN, false, false, true) => id::QUEUE_DOWN,
@@ -85,7 +89,7 @@ impl QueuePage {
                 .build();
             if let Some(media) = &item.media {
                 menu.append_separator();
-                super::music::append_item_commands(&menu, media, false);
+                super::music::append_item_commands(&menu, media, super::music::Over::Queue);
             }
             app.queue.list.popup_menu(&mut menu);
         });
@@ -96,15 +100,22 @@ impl QueuePage {
         self.items.borrow().iter().find(|i| i.id == id).cloned()
     }
 
+    /// Words the rows anew, after a change in what they say.
+    pub fn reword(&self) {
+        let current = self.current.borrow().clone();
+        self.show_rows(current.as_deref(), Select::Keep);
+    }
+
     fn show_rows(&self, current: Option<&str>, select: Select<String>) {
         let items = self.items.borrow();
+        let wording = self.rows.borrow();
         let rows = items.iter().map(|item| {
-            let label = item.label();
+            let label = wording.queue_item(item);
             let label = if Some(item.id.as_str()) == current { format!("Now playing: {label}") } else { label };
             (item.id.clone(), label)
         });
         let rows = rows.collect();
-        drop(items);
+        drop((items, wording));
         self.list.update_labelled(rows, select);
         *self.current.borrow_mut() = current.map(str::to_owned);
     }

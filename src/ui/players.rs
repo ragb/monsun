@@ -17,7 +17,7 @@ pub struct PlayersPage {
 }
 
 impl PlayersPage {
-    pub fn new(parent: &Notebook) -> Self {
+    pub fn new(parent: &Panel) -> Self {
         let panel = Panel::builder(parent).build();
         let label = StaticText::builder(&panel).with_label("Players:").build();
         let list = QuietList::new(&panel, "Players");
@@ -34,12 +34,15 @@ impl PlayersPage {
         let weak = Rc::downgrade(app);
         list.on_key_down(move |event| {
             let (Some(app), WindowEventData::Keyboard(key)) = (weak.upgrade(), event) else { return false };
-            let plain = !key.control_down() && !key.shift_down() && !key.alt_down();
-            if plain && matches!(key.get_key_code(), Some(WXK_RETURN | WXK_NUMPAD_ENTER)) {
-                app.command(id::SELECT_PLAYER);
-                return true;
+            if key.control_down() || key.shift_down() || key.alt_down() {
+                return false;
             }
-            false
+            match key.get_key_code() {
+                Some(WXK_RETURN | WXK_NUMPAD_ENTER) => app.command(id::SELECT_PLAYER),
+                Some(WXK_BACK) => app.command(id::BACK),
+                _ => return false,
+            }
+            true
         });
         let weak = Rc::downgrade(app);
         list.on_activate(move || {

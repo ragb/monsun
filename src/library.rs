@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 
 use crate::api::{ApiError, Client};
 use crate::model::{Item, MediaType};
+use crate::rows::Rows;
 
 /// Rows asked for at a time.
 pub const PAGE: usize = 200;
@@ -11,6 +12,8 @@ pub const PAGE: usize = 200;
 /// Somewhere that lists things.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Source {
+    /// The list the app starts on, which leads to all the others.
+    Home,
     /// The rows of recommendations.
     Discover,
     Row { provider: String, item_id: String },
@@ -59,25 +62,36 @@ impl Source {
     }
 }
 
+/// The parts of the app that aren't lists of music.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Part {
+    Search,
+    Queue,
+    Players,
+}
+
 /// A row: something to play or open, or a way to another list.
 #[derive(Debug, Clone, PartialEq)]
+// Nearly all rows are items, so boxing them would save nothing.
+#[allow(clippy::large_enum_variant)]
 pub enum Entry {
     Item(Item),
     Link { title: String, source: Source },
+    Part { title: String, part: Part },
 }
 
 impl Entry {
-    pub fn label(&self, mixed: bool) -> String {
+    pub fn label(&self, rows: &Rows, mixed: bool) -> String {
         match self {
-            Self::Item(item) => item.label(mixed),
-            Self::Link { title, .. } => title.clone(),
+            Self::Item(item) => rows.item(item, mixed),
+            Self::Link { title, .. } | Self::Part { title, .. } => title.clone(),
         }
     }
 
     pub fn item(&self) -> Option<&Item> {
         match self {
             Self::Item(item) => Some(item),
-            Self::Link { .. } => None,
+            Self::Link { .. } | Self::Part { .. } => None,
         }
     }
 }
@@ -90,7 +104,7 @@ pub struct Listing {
 }
 
 impl Listing {
-    fn whole(entries: Vec<Entry>) -> Self {
+    pub fn whole(entries: Vec<Entry>) -> Self {
         Self { entries, next: None }
     }
 
@@ -132,6 +146,30 @@ fn link(title: &str, source: Source) -> Entry {
     Entry::Link { title: title.to_owned(), source }
 }
 
+/// The rows the app starts on.
+pub fn home() -> Vec<Entry> {
+    let library = |title, kind| link(title, Source::Library { kind, favorites: false });
+    let part = |title: &str, part| Entry::Part { title: title.to_owned(), part };
+    vec![
+        link("Discover", Source::Discover),
+        part("Search", Part::Search),
+        library("Artists", MediaType::Artist),
+        library("Albums", MediaType::Album),
+        library("Tracks", MediaType::Track),
+        library("Playlists", MediaType::Playlist),
+        library("Radio stations", MediaType::Radio),
+        link("Favorites", Source::Favorites),
+        link("Recently played", Source::RecentlyPlayed),
+        link("In progress", Source::InProgress),
+        library("Podcasts", MediaType::Podcast),
+        library("Audiobooks", MediaType::Audiobook),
+        library("Genres", MediaType::Genre),
+        link("Browse music providers", Source::Browse(None)),
+        part("Queue", Part::Queue),
+        part("Players", Part::Players),
+    ]
+}
+
 fn items(value: &Value) -> Vec<Entry> {
     Item::parse_list(value).into_iter().map(Entry::Item).collect()
 }
@@ -148,6 +186,7 @@ pub async fn list(client: &Client, source: &Source, offset: usize) -> Result<Lis
     };
     let page = json!({ "limit": PAGE, "offset": offset });
     Ok(match source {
+        Source::Home => Listing::whole(home()),
         Source::Discover => {
             let rows = client.call("music/recommendations", json!({})).await?;
             Listing::whole(parse_rows(&rows, true))
@@ -292,7 +331,7 @@ mod tests {
     #[test]
     fn search_groups_become_one_list() {
         let found = json!({"tracks": [{"name": "T", "media_type": "track"}], "artists": [{"name": "A", "media_type": "artist"}], "radio": null});
-        let labels: Vec<_> = parse_search(&found).iter().map(|e| e.label(true)).collect();
+        let labels: Vec<_> = parse_search(&found).iter().map(|e| e.label(&Rows::default(), true)).collect();
         assert_eq!(labels, ["A, artist", "T, track"]);
     }
 }

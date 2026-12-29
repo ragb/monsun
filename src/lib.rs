@@ -7,6 +7,7 @@
 pub mod api;
 pub mod auth;
 pub mod autostart;
+pub mod cli;
 pub mod config;
 pub mod discovery;
 pub mod instance;
@@ -14,6 +15,7 @@ pub mod library;
 pub mod logging;
 pub mod model;
 pub mod player;
+pub mod rows;
 pub mod secrets;
 pub mod session;
 pub mod ui;

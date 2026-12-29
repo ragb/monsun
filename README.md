@@ -23,18 +23,28 @@ running Monsun first and keeps your settings.
 
 At the first start, Monsun looks for servers on your network; you can also type an address. Sign in
 with Home Assistant (in your browser), with a Music Assistant user name and password, or with an
-access token made in Music Assistant. The sign-in is kept in Windows' Credential Manager.
+access token made in Music Assistant. The sign-in is kept in Windows' Credential Manager. Monsun uses
+one account at a time: to change it, File > Sign out, and sign in again.
 
 ## Using it
 
-The window has three pages, Music (`Ctrl+1`), Queue (`Ctrl+2`) and Players (`Ctrl+3`), above
-the controls of the player you're controlling. `F6` moves between the areas. Every command is in the
-menus with its key, and items have a context menu. The most used:
+The window has one list and, under it, a button that says what's playing. The list starts with
+everything there is to open: Discover, Search, Artists, Albums and so on, with the queue and the
+players at the end. `Enter` goes in and `Backspace` goes back. The search field is only there while
+you search.
+
+The button, or `Ctrl+4`, opens the player's controls: position, volume, mute, shuffle and repeat.
+`Escape` closes them. The status bar shows the connection and what this computer's player is doing.
+
+Every command is in the menus with its key, and items have a context menu. The most used:
 
 | Key | Does |
 | --- | --- |
 | `Enter` | Opens an artist, album, playlist or folder; plays a track |
 | `Backspace` | Goes back to the list before |
+| `Alt+Home` | Goes to the start list |
+| `Ctrl+2`, `Ctrl+3`, `Ctrl+1` | The queue, the players, and back to the music |
+| `F6` | Moves between the list and what's playing |
 | `Ctrl+Enter` | Plays the item |
 | `Shift+Enter` | Adds it to the queue |
 | `Ctrl+Shift+Enter` | Plays it next |
@@ -60,8 +70,19 @@ These work in every program, on this computer's player:
 | `Ctrl+Alt+Shift+W` | Says what's playing |
 | `Ctrl+Alt+Shift+S` | Shows or hides the window |
 
-File > Global hotkeys changes them. It also has a second set, empty at first, for the player
-selected in the app.
+The preferences change them. There is also a second set, empty at first, for the player selected in
+the app.
+
+### Preferences
+
+`Ctrl+,` opens them:
+
+- **General**: start with Windows (hidden in the notification area), keep running there when the
+  window is closed, say new tracks, and how far the volume and skip keys go.
+- **Lists**: what each row of music says after its name, such as the artist, the length, the source
+  it comes from or its sound quality.
+- **This computer**: whether it's a player, its name, its sound output, and a delay to make up for.
+- **Global hotkeys**: change them.
 
 ## Files
 
@@ -71,7 +92,8 @@ selected in the app.
 For a second copy with its own settings, set `MONSUN_CONFIG_DIR` to a folder.
 `MONSUN_SILENT=1` runs the player without opening a sound device.
 
-`monsun --tray` starts hidden, `monsun --exit` closes the running copy.
+`monsun --tray` starts hidden in the notification area, which is what starting with Windows does.
+`monsun --exit` closes the running copy, and `monsun --help` lists the options.
 
 ## Building
 

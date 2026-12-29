@@ -1,0 +1,30 @@
+//! The command line.
+
+use clap::Parser;
+
+/// An accessible Music Assistant client and Sendspin player.
+#[derive(Debug, Parser)]
+#[command(name = "monsun", version)]
+pub struct Args {
+    /// Start hidden in the notification area, as when Windows starts it
+    #[arg(long)]
+    pub tray: bool,
+    /// Close the running Monsun, and wait until it has
+    #[arg(long, conflicts_with = "tray")]
+    pub exit: bool,
+    /// Remove the saved sign-in, for the uninstaller
+    #[arg(long, hide = true)]
+    pub forget: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_windows_runs_at_sign_in_starts_hidden() {
+        let args = Args::try_parse_from(["monsun", crate::autostart::TRAY_ARG]).unwrap();
+        assert!(args.tray && !args.exit);
+        assert!(!Args::try_parse_from(["monsun"]).unwrap().tray);
+    }
+}

@@ -6,7 +6,7 @@ use keyring::{Entry, Error};
 const SERVICE: &str = "monsun";
 
 fn entry(server_id: &str) -> Result<Entry> {
-    Entry::new(SERVICE, server_id).context("opening the credential store")
+    Entry::new(SERVICE, server_id).context(tr!("opening the credential store"))
 }
 
 pub fn load(server_id: &str) -> Option<String> {
@@ -27,7 +27,7 @@ pub fn load(server_id: &str) -> Option<String> {
 pub fn store(server_id: &str, token: &str) -> Result<()> {
     entry(server_id)?
         .set_password(token)
-        .context("saving the sign-in")
+        .context(tr!("saving the sign-in"))
 }
 
 pub fn clear(server_id: &str) -> Result<()> {
@@ -36,6 +36,6 @@ pub fn clear(server_id: &str) -> Result<()> {
     }
     match entry(server_id)?.delete_credential() {
         Ok(()) | Err(Error::NoEntry) => Ok(()),
-        Err(e) => Err(e).context("removing the saved sign-in"),
+        Err(e) => Err(e).context(tr!("removing the saved sign-in")),
     }
 }

@@ -61,7 +61,7 @@ async fn run(server: Url, token: String, update: impl Fn(Update) + Send + Sync) 
                 return;
             }
             Err(e) => e.to_string(),
-            Ok(()) => "The connection to Music Assistant was lost".into(),
+            Ok(()) => tr!("The connection to Music Assistant was lost").into(),
         };
         tracing::info!("disconnected: {reason}");
         update(Update::Lost(reason));

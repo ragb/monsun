@@ -56,13 +56,13 @@ impl Tray {
         let target = MenuTarget::new(mtm, Box::new(command));
         let menu = NSMenu::new(mtm);
         let entries = [
-            (Some(id::SHOW), "Show Monsun"),
+            (Some(id::SHOW), tr!("Show Monsun")),
             (None, ""),
-            (Some(id::PLAY_PAUSE), "Play or pause"),
-            (Some(id::NEXT), "Next track"),
-            (Some(id::PREVIOUS), "Previous track"),
+            (Some(id::PLAY_PAUSE), tr!("Play or pause")),
+            (Some(id::NEXT), tr!("Next track")),
+            (Some(id::PREVIOUS), tr!("Previous track")),
             (None, ""),
-            (Some(id::EXIT), "Quit Monsun"),
+            (Some(id::EXIT), tr!("Quit Monsun")),
         ];
         for (command, title) in entries {
             let Some(command) = command else {

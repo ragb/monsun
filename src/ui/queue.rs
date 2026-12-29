@@ -32,8 +32,10 @@ pub struct QueuePage {
 impl QueuePage {
     pub fn new(parent: &Panel, rows: Rc<RefCell<Rows>>) -> Self {
         let panel = Panel::builder(parent).build();
-        let label = StaticText::builder(&panel).with_label("Queue:").build();
-        let list = QuietList::new(&panel, "Queue");
+        let label = StaticText::builder(&panel)
+            .with_label(tr!("Queue:"))
+            .build();
+        let list = QuietList::new(&panel, tr!("Queue"));
         let sizer = BoxSizer::builder(Orientation::Vertical).build();
         let gap = panel.from_dip_int(6);
         sizer.add(&label, 0, SizerFlag::All, gap);
@@ -95,10 +97,14 @@ impl QueuePage {
                 return;
             };
             let mut menu = Menu::builder()
-                .append_item(id::OPEN, "&Play from here", "")
-                .append_item(id::QUEUE_REMOVE, "&Remove from the queue\tDelete", "")
-                .append_item(id::QUEUE_UP, "Move &up\tAlt+Up", "")
-                .append_item(id::QUEUE_DOWN, "Move &down\tAlt+Down", "")
+                .append_item(id::OPEN, tr!("&Play from here"), "")
+                .append_item(
+                    id::QUEUE_REMOVE,
+                    &menu!("&Remove from the queue\tDelete"),
+                    "",
+                )
+                .append_item(id::QUEUE_UP, &menu!("Move &up\tAlt+Up"), "")
+                .append_item(id::QUEUE_DOWN, &menu!("Move &down\tAlt+Down"), "")
                 .build();
             if let Some(media) = &item.media {
                 menu.append_separator();
@@ -125,7 +131,7 @@ impl QueuePage {
         let rows = items.iter().map(|item| {
             let label = wording.queue_item(item);
             let label = if Some(item.id.as_str()) == current {
-                format!("Now playing: {label}")
+                tr!("Now playing: {label}", label)
             } else {
                 label
             };
@@ -228,14 +234,14 @@ impl App {
             self.send(
                 "player_queues/play_index",
                 json!({ "queue_id": queue, "index": item.id }),
-                "Cannot play it",
+                tr!("Cannot play it"),
             );
         }
     }
 
     fn queue_command(self: &Rc<Self>, command: &'static str, more: Value, failed: &'static str) {
         let Some(queue) = self.queue_id() else {
-            return self.report("The selected player has no queue");
+            return self.report(tr!("The selected player has no queue"));
         };
         let mut args = json!({ "queue_id": queue });
         if let (Some(args), Value::Object(more)) = (args.as_object_mut(), more) {
@@ -251,16 +257,16 @@ impl App {
         self.queue_command(
             "player_queues/move_item",
             json!({ "queue_item_id": item.id, "pos_shift": by }),
-            "Cannot move it",
+            tr!("Cannot move it"),
         );
         // The row keeps the focus as it moves, so nothing would be said.
         let index = self.queue.list.selected_index().unwrap_or(0);
         let last = self.queue.list.len().saturating_sub(1);
         let place = index.saturating_add_signed(by as isize).min(last);
         self.speech.say(&if place == index {
-            "Cannot move further".into()
+            tr!("Cannot move further").into()
         } else {
-            format!("Moved to {}", place + 1)
+            tr!("Moved to {place}", place = place + 1)
         });
     }
 
@@ -269,17 +275,21 @@ impl App {
             self.queue_command(
                 "player_queues/delete_item",
                 json!({ "item_id_or_index": item.id }),
-                "Cannot remove it",
+                tr!("Cannot remove it"),
             );
         }
     }
 
     pub fn clear_queue(self: &Rc<Self>) {
         if self.confirm(
-            "Take everything out of the queue and stop?",
-            "Clear the queue",
+            tr!("Take everything out of the queue and stop?"),
+            tr!("Clear the queue"),
         ) {
-            self.queue_command("player_queues/clear", Value::Null, "Cannot clear the queue");
+            self.queue_command(
+                "player_queues/clear",
+                Value::Null,
+                tr!("Cannot clear the queue"),
+            );
         }
     }
 
@@ -289,14 +299,16 @@ impl App {
             .queue_id()
             .and_then(|q| self.live.borrow().queues.get(&q).cloned());
         let Some(queue) = queue.filter(|q| q.current.as_ref().is_some_and(Item::is_spoken)) else {
-            return self.report("Only podcasts and audiobooks can play faster or slower");
+            return self.report(tr!(
+                "Only podcasts and audiobooks can play faster or slower"
+            ));
         };
         let now = queue.position.speed();
         let words = |speed: f64| {
             if speed == 1.0 {
-                "Normal".to_owned()
+                tr!("Normal").to_owned()
             } else {
-                format!("{speed} times")
+                tr!("{speed} times", speed)
             }
         };
         let rows: Vec<String> = SPEEDS.iter().map(|s| words(*s)).collect();
@@ -304,28 +316,35 @@ impl App {
             .iter()
             .position(|s| *s >= now)
             .unwrap_or(SPEEDS.len() - 1);
-        let Some(chosen) = one_of(&self.frame, "Speed", "&Speed:", "&OK", &rows, start) else {
+        let Some(chosen) = one_of(
+            &self.frame,
+            tr!("Speed"),
+            tr!("&Speed:"),
+            tr!("&OK"),
+            &rows,
+            start,
+        ) else {
             return;
         };
         let args = json!({ "queue_id": queue.id, "speed": SPEEDS[chosen] });
         self.send(
             "player_queues/set_playback_speed",
             args,
-            "Cannot change the speed",
+            tr!("Cannot change the speed"),
         );
-        self.report(&format!("Speed: {}", rows[chosen]));
+        self.report(&tr!("Speed: {speed}", speed = rows[chosen]));
     }
 
     pub fn save_queue(self: &Rc<Self>) {
         if let Some(name) = wx_utils::prompt_text(
             &self.frame,
-            "Playlist &name:",
-            "Save the queue as a playlist",
+            tr!("Playlist name:"),
+            tr!("Save the queue as a playlist"),
         ) {
             self.queue_command(
                 "player_queues/save_as_playlist",
                 json!({ "name": name }),
-                "Cannot save the playlist",
+                tr!("Cannot save the playlist"),
             );
         }
     }
@@ -335,10 +354,13 @@ impl App {
         self.queue_command(
             "player_queues/shuffle",
             json!({ "shuffle_enabled": on }),
-            "Cannot shuffle",
+            tr!("Cannot shuffle"),
         );
-        self.speech
-            .say(if on { "Shuffle on" } else { "Shuffle off" });
+        self.speech.say(if on {
+            tr!("Shuffle on")
+        } else {
+            tr!("Shuffle off")
+        });
     }
 
     pub fn toggle_autoplay(self: &Rc<Self>) {
@@ -346,7 +368,7 @@ impl App {
         self.queue_command(
             "player_queues/autoplay",
             json!({ "autoplay_enabled": on }),
-            "Cannot change it",
+            tr!("Cannot change it"),
         );
     }
 
@@ -354,7 +376,7 @@ impl App {
         self.queue_command(
             "player_queues/repeat",
             json!({ "repeat_mode": repeat.id() }),
-            "Cannot change repeat",
+            tr!("Cannot change repeat"),
         );
     }
 

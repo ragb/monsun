@@ -42,6 +42,7 @@ use wxdragon::prelude::*;
 
 use crate::api::{ApiError, Client, Event, normalize_server_url};
 use crate::config::{self, Config};
+use crate::i18n;
 use crate::instance::{Ask, Instance};
 use crate::model::PlayState;
 use crate::player::{self, LocalPlayer, Status};
@@ -71,10 +72,13 @@ fn with_app(act: impl FnOnce(&Rc<App>)) {
 }
 
 pub fn run(instance: Instance, hidden: bool) -> Result<()> {
+    let config = Config::load();
+    i18n::start(config.language.as_deref());
     wxdragon::main(move |wx| {
+        i18n::tell_wx();
         wx.set_app_name(crate::APP_NAME);
         wx.set_app_display_name(crate::APP_NAME);
-        let app = App::new();
+        let app = App::new(config);
         APP.with(|a| *a.borrow_mut() = Some(Rc::clone(&app)));
         instance.listen(|ask| {
             if ask == Ask::Exit {
@@ -183,8 +187,7 @@ pub struct App {
 }
 
 impl App {
-    fn new() -> Rc<Self> {
-        let config = Config::load();
+    fn new(config: Config) -> Rc<Self> {
         let frame = Frame::builder().with_title(crate::APP_NAME).build();
         window_geometry::apply_defaults(&frame, Size::new(720, 560), Size::new(480, 320));
         let rect = config.window.map(|[x, y, w, h]| Rect {
@@ -220,8 +223,8 @@ impl App {
         };
         let now = NowPlaying::new(&panel);
         // No access keys: the menus have those letters.
-        let to_queue = Button::builder(&panel).with_label("Queue").build();
-        let to_players = Button::builder(&panel).with_label("Players").build();
+        let to_queue = Button::builder(&panel).with_label(tr!("Queue")).build();
+        let to_players = Button::builder(&panel).with_label(tr!("Players")).build();
         let speech = Speech::new(StaticText::builder(&panel).with_label("").build());
         let sizer = BoxSizer::builder(Orientation::Vertical).build();
         let gap = panel.from_dip_int(8);
@@ -379,7 +382,7 @@ impl App {
             match url.zip(token) {
                 Some((url, token)) => app.connect(Account { url, token }),
                 None => {
-                    app.status("Not signed in");
+                    app.status(tr!("Not signed in"));
                     if app.frame.is_shown() {
                         // Once the window is up, so the dialog is over it.
                         post_to_ui(|| with_app(App::sign_in));
@@ -528,7 +531,7 @@ impl App {
         done: impl FnOnce(&Rc<Self>, Result<Value, ApiError>) + 'static,
     ) {
         let Some(client) = self.client() else {
-            return self.report("Not connected");
+            return self.report(tr!("Not connected"));
         };
         self.work(async move { client.call(command, args).await }, done);
     }
@@ -551,7 +554,10 @@ impl App {
         if let Err(e) = secrets::store(&signed_in.server_id, &signed_in.token) {
             dialogs::message(
                 &self.frame,
-                format!("You are signed in, but will have to sign in again next time: {e:#}"),
+                tr!(
+                    "You are signed in, but will have to sign in again next time: {e}",
+                    e = format!("{e:#}")
+                ),
                 crate::APP_NAME,
             );
         }
@@ -580,10 +586,12 @@ impl App {
 
     fn sign_out(self: &Rc<Self>) {
         if self.account.borrow().is_none() {
-            return self.report("Not signed in");
+            return self.report(tr!("Not signed in"));
         }
-        let question = "Sign out of Music Assistant? This computer stops being a player until you sign in again.";
-        if !dialogs::confirm(&self.frame, question, "Sign out") {
+        let question = tr!(
+            "Sign out of Music Assistant? This computer stops being a player until you sign in again."
+        );
+        if !dialogs::confirm(&self.frame, question, tr!("Sign out")) {
             return;
         }
         let server_id = self.config.borrow().server_id.clone();
@@ -600,7 +608,7 @@ impl App {
         } else {
             self.disconnect();
         }
-        self.report("Signed out");
+        self.report(tr!("Signed out"));
     }
 
     fn connect(self: &Rc<Self>, account: Account) {
@@ -636,7 +644,7 @@ impl App {
 
     fn on_update(self: &Rc<Self>, update: Update) {
         match update {
-            Update::Connecting => self.status("Connecting…"),
+            Update::Connecting => self.status(tr!("Connecting…")),
             Update::Connected {
                 client,
                 server_name,
@@ -646,7 +654,7 @@ impl App {
                 self.client.replace(Some(client.clone()));
                 self.config.borrow_mut().user_name = user_name;
                 self.unsaved.set(true);
-                self.report(&format!("Connected to {server_name}"));
+                self.report(&tr!("Connected to {server_name}", server_name));
                 self.early_events.replace(Some(Vec::new()));
                 let work = async move {
                     let players = client.call("players/all", json!({})).await?;
@@ -677,7 +685,7 @@ impl App {
                     }
                     Err(e) => {
                         app.early_events.take();
-                        app.report(&format!("Cannot read the players: {e}"));
+                        app.report(&tr!("Cannot read the players: {e}", e));
                     }
                 });
             }
@@ -685,19 +693,23 @@ impl App {
             Update::Lost(reason) => {
                 // Said once, not at every new try.
                 if self.client.take().is_some() {
-                    self.speech.say_after("Connection lost. Trying again.");
+                    self.speech.say_after(tr!("Connection lost. Trying again."));
                 }
                 self.live.replace(Live::default());
                 self.refresh();
-                self.status(&format!("{reason}. Trying again."));
+                self.status(&tr!("{reason}. Trying again.", reason));
             }
             Update::SignInExpired => {
                 self.disconnect();
-                self.report("The sign-in has expired. Sign in again from the File menu.");
+                self.report(tr!(
+                    "The sign-in has expired. Sign in again from the File menu."
+                ));
                 if self.frame.is_shown() && !dialogs::any_open() {
                     self.sign_in();
                 } else if let Some(tray) = &*self.tray.borrow() {
-                    tray.balloon("The sign-in has expired. Open Monsun to sign in again.");
+                    tray.balloon(tr!(
+                        "The sign-in has expired. Open Monsun to sign in again."
+                    ));
                 }
             }
         }
@@ -837,7 +849,7 @@ impl App {
         tracing::debug!("player: {status:?}");
         if let Status::NoSound(reason) = &status {
             self.speech
-                .say_after(&format!("No sound on this computer: {reason}"));
+                .say_after(&tr!("No sound on this computer: {reason}", reason));
         }
         self.local_status.replace(status);
         self.refresh_local_status();
@@ -855,12 +867,12 @@ impl App {
     fn refresh_local_status(&self) {
         let text = match &*self.local_status.borrow() {
             Status::Stopped if self.config.borrow().player_enabled => String::new(),
-            Status::Stopped => "This computer is not a player".into(),
-            Status::Connecting => "This computer: connecting…".into(),
-            Status::Ready => "This computer: ready to play".into(),
-            Status::Playing(format) => format!("This computer: {format}"),
-            Status::NoSound(reason) => format!("This computer: no sound, {reason}"),
-            Status::Failed(reason) => format!("This computer: {reason}"),
+            Status::Stopped => tr!("This computer is not a player").into(),
+            Status::Connecting => tr!("This computer: connecting…").into(),
+            Status::Ready => tr!("This computer: ready to play").into(),
+            Status::Playing(format) => tr!("This computer: {what}", what = format),
+            Status::NoSound(reason) => tr!("This computer: no sound, {reason}", reason),
+            Status::Failed(reason) => tr!("This computer: {what}", what = reason),
         };
         self.frame.set_status_text(&text, 1);
     }
@@ -953,11 +965,11 @@ impl App {
         let failed = self.register_hotkeys();
         if !failed.is_empty() {
             let keys: Vec<String> = failed.iter().map(KeyChord::to_display_string).collect();
-            let message = format!(
-                "Another program already uses these keys, so they won't work here:\n{}",
-                keys.join("\n")
+            let message = tr!(
+                "Another program already uses these keys, so they won't work here:\n{keys}",
+                keys = keys.join("\n")
             );
-            dialogs::message(&self.frame, message, "Global hotkeys");
+            dialogs::message(&self.frame, message, tr!("Global hotkeys"));
         }
     }
 
@@ -976,7 +988,7 @@ impl App {
             Act::FavoritePlaying => id::FAVORITE_PLAYING,
         };
         if !self.is_connected() {
-            return self.speech.say("Monsun is not connected");
+            return self.speech.say(tr!("Monsun is not connected"));
         }
         let player = match target {
             Target::ThisComputer => self.here().filter(|p| p.available),
@@ -984,8 +996,10 @@ impl App {
         };
         match (player, target) {
             (Some(player), _) => self.player_command(command, &player),
-            (None, Target::ThisComputer) => self.speech.say("This computer is not a player now"),
-            (None, Target::Selected) => self.speech.say("No player"),
+            (None, Target::ThisComputer) => {
+                self.speech.say(tr!("This computer is not a player now"))
+            }
+            (None, Target::Selected) => self.speech.say(tr!("No player")),
         }
     }
 
@@ -994,7 +1008,11 @@ impl App {
     /// Does what a command says to `player`.
     fn player_command(self: &Rc<Self>, command: Id, player: &crate::model::Player) {
         let simple = |command: &'static str| {
-            self.send(command, json!({ "player_id": player.id }), "It didn't work");
+            self.send(
+                command,
+                json!({ "player_id": player.id }),
+                tr!("It didn't work"),
+            );
         };
         match command {
             id::PLAY_PAUSE => simple("players/cmd/play_pause"),
@@ -1023,7 +1041,7 @@ impl App {
                 self.send(
                     "players/cmd/power",
                     json!({ "player_id": player.id, "powered": on }),
-                    "It didn't work",
+                    tr!("It didn't work"),
                 );
             }
             _ => {}
@@ -1098,20 +1116,20 @@ impl App {
             }
             id::ABOUT => dialogs::message(
                 &self.frame,
-                format!(
-                    "Monsun {}\nAn accessible Music Assistant client and Sendspin player.\n\n\
+                tr!(
+                    "Monsun {version}\nAn accessible Music Assistant client and Sendspin player.\n\n\
                      Monsun is the monsoon, from the Portuguese monção: the wind sailors waited for to carry \
                      them across the ocean. This one carries your music around the house.",
-                    env!("CARGO_PKG_VERSION")
+                    version = env!("CARGO_PKG_VERSION")
                 ),
-                "About Monsun",
+                tr!("About Monsun"),
             ),
             _ => match self.player_meant() {
                 Some(player) => self.player_command(command, &player),
                 None => self.report(if self.is_connected() {
-                    "No players"
+                    tr!("No players")
                 } else {
-                    "Not connected"
+                    tr!("Not connected")
                 }),
             },
         }

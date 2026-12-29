@@ -1,5 +1,7 @@
 # Monsun manual
 
+English | [Português (Portugal)](manual.pt-PT.md) | [Português (Brasil)](manual.pt-BR.md)
+
 Monsun plays and controls the music of your [Music Assistant](https://www.music-assistant.io/) server
 from Windows or macOS. It is made to be used with the keyboard and a screen reader.
 
@@ -260,6 +262,7 @@ If another program already uses a key, Monsun tells you which.
 
 **General**
 
+- the language of Monsun, which changes the next time you start it
 - start with the computer, hidden in the notification area
 - keep running there when the window is closed or minimized
 - say each new track on the player you control

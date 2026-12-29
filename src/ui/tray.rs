@@ -32,13 +32,13 @@ mod windows {
                 .filter(BitmapBundle::is_ok)?;
             let icon = TaskBarIcon::builder().with_tooltip(crate::APP_NAME).build();
             let mut menu = Menu::builder()
-                .append_item(id::SHOW, "&Show Monsun", "")
+                .append_item(id::SHOW, tr!("&Show Monsun"), "")
                 .append_separator()
-                .append_item(id::PLAY_PAUSE, "&Play or pause", "")
-                .append_item(id::NEXT, "&Next track", "")
-                .append_item(id::PREVIOUS, "P&revious track", "")
+                .append_item(id::PLAY_PAUSE, tr!("&Play or pause"), "")
+                .append_item(id::NEXT, tr!("&Next track"), "")
+                .append_item(id::PREVIOUS, tr!("P&revious track"), "")
                 .append_separator()
-                .append_item(id::EXIT, "E&xit", "")
+                .append_item(id::EXIT, tr!("E&xit"), "")
                 .build();
             icon.set_popup_menu(&mut menu);
             let chosen = command.clone();

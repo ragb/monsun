@@ -59,7 +59,7 @@ pub fn some_of(parent: &Frame, title: &str, rows: &[Tick]) -> Option<Vec<bool>> 
             check
         })
         .collect();
-    let (ok, cancel) = build_ok_cancel_buttons(&dialog, "OK");
+    let (ok, cancel) = build_ok_cancel_buttons(&dialog, tr!("OK"));
     add_ok_cancel_footer(form.sizer(), ok, cancel);
     dialog.set_sizer_and_fit(form.sizer(), true);
     dialog.centre();

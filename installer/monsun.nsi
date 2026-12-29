@@ -1,4 +1,4 @@
-; Monsun installer: per-user, no administrator rights needed.
+﻿; Monsun installer: per-user, no administrator rights needed.
 ;
 ; Build with installer\package.ps1, or by hand (after `cargo build --release`):
 ;   makensis /DVERSION=0.1.0 /DVIVERSION=0.1.0.0 /DEXE=path\to\monsun.exe installer\monsun.nsi
@@ -51,7 +51,7 @@ VIAddVersionKey "LegalCopyright" "Rui Batista"
 !define MUI_UNICON "..\assets\monsun.ico"
 !define MUI_ABORTWARNING
 !define MUI_FINISHPAGE_RUN "$INSTDIR\monsun.exe"
-!define MUI_FINISHPAGE_RUN_TEXT "&Start Monsun now"
+!define MUI_FINISHPAGE_RUN_TEXT "$(FinishRun)"
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
@@ -62,7 +62,46 @@ Page custom OptionsPage OptionsPageLeave
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 
+; The installer follows the language of Windows, with English for the rest.
 !insertmacro MUI_LANGUAGE "English"
+!insertmacro MUI_LANGUAGE "Portuguese"
+!insertmacro MUI_LANGUAGE "PortugueseBR"
+
+LangString FinishRun ${LANG_ENGLISH} "&Start Monsun now"
+LangString FinishRun ${LANG_PORTUGUESE} "&Iniciar o Monsun agora"
+LangString FinishRun ${LANG_PORTUGUESEBR} "&Iniciar o Monsun agora"
+
+LangString OptionsTitle ${LANG_ENGLISH} "Options"
+LangString OptionsTitle ${LANG_PORTUGUESE} "Opções"
+LangString OptionsTitle ${LANG_PORTUGUESEBR} "Opções"
+
+LangString OptionsText ${LANG_ENGLISH} "Choose shortcuts and how Monsun starts."
+LangString OptionsText ${LANG_PORTUGUESE} "Escolha os atalhos e como o Monsun arranca."
+LangString OptionsText ${LANG_PORTUGUESEBR} "Escolha os atalhos e como o Monsun inicia."
+
+LangString Desktop ${LANG_ENGLISH} "Create a &desktop shortcut"
+LangString Desktop ${LANG_PORTUGUESE} "Criar um atalho no &ambiente de trabalho"
+LangString Desktop ${LANG_PORTUGUESEBR} "Criar um atalho na área de &trabalho"
+
+LangString Login ${LANG_ENGLISH} "Start Monsun when I &log in (in the notification area)"
+LangString Login ${LANG_PORTUGUESE} "Iniciar o Monsun quando &entro no Windows (na área de notificação)"
+LangString Login ${LANG_PORTUGUESEBR} "Iniciar o Monsun quando &entro no Windows (na área de notificação)"
+
+LangString OptionsNote ${LANG_ENGLISH} "A Start menu shortcut is always created. You can change start at login later in Monsun, in its preferences."
+LangString OptionsNote ${LANG_PORTUGUESE} "É sempre criado um atalho no menu Iniciar. Pode mudar o arranque com o Windows mais tarde, nas preferências do Monsun."
+LangString OptionsNote ${LANG_PORTUGUESEBR} "Um atalho no menu Iniciar é sempre criado. Você pode mudar o início com o Windows depois, nas preferências do Monsun."
+
+LangString StillOpen ${LANG_ENGLISH} "Monsun is running and could not be closed. Close it with File > Exit, then choose Retry."
+LangString StillOpen ${LANG_PORTUGUESE} "O Monsun está aberto e não foi possível fechá-lo. Feche-o em Ficheiro > Sair e depois escolha Repetir."
+LangString StillOpen ${LANG_PORTUGUESEBR} "O Monsun está aberto e não foi possível fechá-lo. Feche-o em Arquivo > Sair e depois escolha Repetir."
+
+LangString StillRunning ${LANG_ENGLISH} "Monsun is still running."
+LangString StillRunning ${LANG_PORTUGUESE} "O Monsun ainda está aberto."
+LangString StillRunning ${LANG_PORTUGUESEBR} "O Monsun ainda está aberto."
+
+LangString Forget ${LANG_ENGLISH} "Also remove your Monsun settings, logs and saved sign-in?$\r$\n$\r$\nNothing on your Music Assistant server is changed. Choose No to keep them for a later reinstall."
+LangString Forget ${LANG_PORTUGUESE} "Remover também as definições, os registos e o início de sessão guardado do Monsun?$\r$\n$\r$\nNada muda no seu servidor Music Assistant. Escolha Não para os manter para uma instalação futura."
+LangString Forget ${LANG_PORTUGUESEBR} "Remover também as configurações, os registros e a entrada salva do Monsun?$\r$\n$\r$\nNada muda no seu servidor Music Assistant. Escolha Não para mantê-los para uma instalação futura."
 
 ; The choices on the Options page; they start from what is there now, so
 ; an upgrade (also a silent one, /S) keeps them.
@@ -84,20 +123,19 @@ Function .onInit
 FunctionEnd
 
 Function OptionsPage
-  !insertmacro MUI_HEADER_TEXT "Options" "Choose shortcuts and how Monsun starts."
+  !insertmacro MUI_HEADER_TEXT "$(OptionsTitle)" "$(OptionsText)"
   nsDialogs::Create 1018
   Pop $0
   ${If} $0 == error
     Abort
   ${EndIf}
-  ${NSD_CreateCheckbox} 0 0 100% 12u "Create a &desktop shortcut"
+  ${NSD_CreateCheckbox} 0 0 100% 12u "$(Desktop)"
   Pop $DesktopBox
   ${NSD_SetState} $DesktopBox $DesktopShortcut
-  ${NSD_CreateCheckbox} 0 18u 100% 12u "Start Monsun when I &log in (in the notification area)"
+  ${NSD_CreateCheckbox} 0 18u 100% 12u "$(Login)"
   Pop $LoginBox
   ${NSD_SetState} $LoginBox $StartAtLogin
-  ${NSD_CreateLabel} 0 40u 100% 24u "A Start menu shortcut is always created. You can change \
-      start at login later in Monsun, in its preferences."
+  ${NSD_CreateLabel} 0 40u 100% 24u "$(OptionsNote)"
   Pop $0
   ${NSD_SetFocus} $DesktopBox
   nsDialogs::Show
@@ -119,9 +157,9 @@ Function ${un}CloseMonsun
   ExecWait '"$INSTDIR\monsun.exe" --exit' $0
   ${If} $0 != 0
     MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION \
-      "Monsun is running and could not be closed. Close it with File > Exit, then choose Retry." \
+      "$(StillOpen)" \
       /SD IDCANCEL IDRETRY retry
-    Abort "Monsun is still running."
+    Abort "$(StillRunning)"
   ${EndIf}
 FunctionEnd
 !macroend
@@ -168,8 +206,7 @@ Section "Uninstall"
 
   ; Asked first: forgetting the sign-in needs the program.
   MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 \
-    "Also remove your Monsun settings, logs and saved sign-in?$\r$\n$\r$\nNothing on your \
-    Music Assistant server is changed. Choose No to keep them for a later reinstall." \
+    "$(Forget)" \
     /SD IDNO IDNO keep
   ExecWait '"$INSTDIR\monsun.exe" --forget'
   ; The folders `directories` gives Monsun (ProjectDirs "", "", "Monsun").

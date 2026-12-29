@@ -45,7 +45,11 @@ impl Shelf {
 
     fn show(&self, rows: Vec<HomeRow>, wording: &Rows) {
         let label = |row: &HomeRow| match &row.from {
-            Some(from) => format!("{}, from {from}", row.entry.label(wording, true)),
+            Some(from) => tr!(
+                "{row}, from {from}",
+                row = row.entry.label(wording, true),
+                from
+            ),
             None => row.entry.label(wording, true),
         };
         let names = keys(rows.iter().map(|r| &r.entry));
@@ -72,8 +76,12 @@ pub struct Home {
 impl Home {
     pub fn new(parent: &Panel) -> Self {
         let panel = Panel::builder(parent).build();
-        let shelves = ["Continue listening", "Your library", "Discover"]
-            .map(|title| Shelf::new(&panel, title));
+        let shelves = [
+            tr!("Continue listening"),
+            tr!("Your library"),
+            tr!("Discover"),
+        ]
+        .map(|title| Shelf::new(&panel, title));
         let top = BoxSizer::builder(Orientation::Horizontal).build();
         top.add(&shelves[CONTINUE].panel, 3, SizerFlag::Expand, 0);
         top.add(&shelves[LIBRARY].panel, 2, SizerFlag::Expand, 0);
@@ -130,7 +138,7 @@ impl Home {
                 let Some(entry) = home.entry() else { return };
                 let mut menu = Menu::builder().build();
                 if entry.item().is_none_or(|item| item.kind.opens()) {
-                    menu.append(id::OPEN, "&Open\tEnter", "", ItemKind::Normal);
+                    menu.append(id::OPEN, &menu!("&Open\tEnter"), "", ItemKind::Normal);
                 }
                 if let Some(item) = entry.item() {
                     append_item_commands(&menu, item, Over::Music(&Source::Home, false));

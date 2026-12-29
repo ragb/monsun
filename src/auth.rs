@@ -72,7 +72,7 @@ fn token_from(answer: &Value) -> Result<String, String> {
         _ => Err(answer
             .get("error")
             .and_then(Value::as_str)
-            .unwrap_or("The sign-in was refused.")
+            .unwrap_or(tr!("The sign-in was refused."))
             .to_owned()),
     }
 }
@@ -96,7 +96,7 @@ pub async fn browser(
 ) -> Result<String, String> {
     let listener = TcpListener::bind(("127.0.0.1", 0))
         .await
-        .map_err(|e| format!("Cannot wait for the browser: {e}"))?;
+        .map_err(|e| tr!("Cannot wait for the browser: {e}", e))?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     let path = format!("/signin/{}", random_text());
     let return_url = format!("http://127.0.0.1:{port}{path}");
@@ -129,22 +129,22 @@ pub async fn browser(
     let Some(address) = answer.get("authorization_url").and_then(Value::as_str) else {
         let reason = answer.get("error").and_then(Value::as_str);
         return Err(reason
-            .unwrap_or("The server cannot sign in with the browser.")
+            .unwrap_or(tr!("The server cannot sign in with the browser."))
             .to_owned());
     };
     // The address goes to the shell, so only ever a web page.
     if !Url::parse(address).is_ok_and(|u| matches!(u.scheme(), "http" | "https")) {
-        return Err("The server gave an address that is not a web page.".into());
+        return Err(tr!("The server gave an address that is not a web page.").into());
     }
     open(address);
 
     let returned = tokio::time::timeout(BROWSER_TIMEOUT, wait_for_browser(&listener, &path))
         .await
-        .map_err(|_| "The sign-in in the browser took too long.".to_owned())??;
+        .map_err(|_| tr!("The sign-in in the browser took too long.").to_owned())??;
     match (state, returned.state) {
         (Some(expected), Some(state)) => {
             if state != expected {
-                return Err("The browser came back from another sign-in. Try again.".into());
+                return Err(tr!("The browser came back from another sign-in. Try again.").into());
             }
             let answer = client
                 .call(
@@ -159,7 +159,7 @@ pub async fn browser(
             token_from(&answer)
         }
         (Some(_), None) => {
-            Err("The browser came back without the sign-in's state. Try again.".into())
+            Err(tr!("The browser came back without the sign-in's state. Try again.").into())
         }
         (None, _) => Ok(returned.code),
     }
@@ -182,12 +182,12 @@ async fn wait_for_browser(listener: &TcpListener, path: &str) -> Result<Returned
             Some(result) => {
                 let (title, text) = match &result {
                     Ok(_) => (
-                        "Signed in",
-                        "You are signed in. Close this page and return to Monsun.",
+                        tr!("Signed in"),
+                        tr!("You are signed in. Close this page and return to Monsun."),
                     ),
                     Err(_) => (
-                        "Sign-in failed",
-                        "The sign-in did not work. Return to Monsun and try again.",
+                        tr!("Sign-in failed"),
+                        tr!("The sign-in did not work. Return to Monsun and try again."),
                     ),
                 };
                 respond(&mut stream, "200 OK", title, text).await;
@@ -197,8 +197,8 @@ async fn wait_for_browser(listener: &TcpListener, path: &str) -> Result<Returned
                 respond(
                     &mut stream,
                     "404 Not Found",
-                    "Not found",
-                    "There is nothing here.",
+                    tr!("Not found"),
+                    tr!("There is nothing here."),
                 )
                 .await
             }
@@ -241,13 +241,14 @@ fn parse_return(target: &str, path: &str) -> Option<Result<Returned, String>> {
         }),
         None => Err(value("error_description")
             .or_else(|| value("error"))
-            .unwrap_or_else(|| "The browser came back without a sign-in.".into())),
+            .unwrap_or_else(|| tr!("The browser came back without a sign-in.").into())),
     })
 }
 
 async fn respond(stream: &mut TcpStream, status: &str, title: &str, text: &str) {
+    let language = crate::i18n::language().id();
     let body = format!(
-        "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>{title} - Monsun</title></head>\
+        "<!DOCTYPE html><html lang=\"{language}\"><head><meta charset=\"utf-8\"><title>{title} - Monsun</title></head>\
          <body><main><h1>{title}</h1><p>{text}</p></main></body></html>"
     );
     // The address holds the sign-in: keep it out of caches and referrers.

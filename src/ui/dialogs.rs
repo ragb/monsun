@@ -37,7 +37,7 @@ pub fn message(parent: &dyn WxWidget, text: impl Display, title: &str) {
     sizer.add(&label, 1, SizerFlag::Expand | SizerFlag::All, padding * 2);
     let ok = Button::builder(&dialog)
         .with_id(ID_OK)
-        .with_label("OK")
+        .with_label(tr!("OK"))
         .build();
     ok.set_default();
     wx_utils::add_single_button_footer(sizer, ok);
@@ -52,7 +52,7 @@ pub fn message(parent: &dyn WxWidget, text: impl Display, title: &str) {
 
 pub fn number(frame: &Frame, title: &str, label: &str, max: i32, initial: i32) -> Option<i32> {
     shown(frame, || {
-        wx_utils::prompt_number(frame, title, label, "OK", 0, max, initial)
+        wx_utils::prompt_number(frame, title, label, tr!("OK"), 0, max, initial)
     })
 }
 

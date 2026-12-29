@@ -63,40 +63,40 @@ impl Order {
         Self::ALL.into_iter().find(|o| o.id() == id)
     }
 
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
-            Self::Own => "Original order",
-            Self::Name => "Name",
-            Self::NameDown => "Name, Z to A",
-            Self::Artist => "Artist",
-            Self::Album => "Album",
-            Self::Newest => "Newest first",
-            Self::Oldest => "Oldest first",
-            Self::Added => "Recently added first",
-            Self::Liked => "Recently made favorite first",
-            Self::Played => "Recently played first",
-            Self::MostPlayed => "Most played first",
-            Self::Shortest => "Shortest first",
-            Self::Longest => "Longest first",
+            Self::Own => tr!("Original order"),
+            Self::Name => tr!("Name"),
+            Self::NameDown => tr!("Name, Z to A"),
+            Self::Artist => tr!("Artist"),
+            Self::Album => tr!("Album"),
+            Self::Newest => tr!("Newest first"),
+            Self::Oldest => tr!("Oldest first"),
+            Self::Added => tr!("Recently added first"),
+            Self::Liked => tr!("Recently made favorite first"),
+            Self::Played => tr!("Recently played first"),
+            Self::MostPlayed => tr!("Most played first"),
+            Self::Shortest => tr!("Shortest first"),
+            Self::Longest => tr!("Longest first"),
         }
     }
 
     /// The end of "Albums: 20 items, …".
-    pub const fn sorted(self) -> &'static str {
+    pub fn sorted(self) -> &'static str {
         match self {
-            Self::Own => "in their original order",
-            Self::Name => "by name",
-            Self::NameDown => "by name, Z to A",
-            Self::Artist => "by artist",
-            Self::Album => "by album",
-            Self::Newest => "newest first",
-            Self::Oldest => "oldest first",
-            Self::Added => "recently added first",
-            Self::Liked => "recently made favorite first",
-            Self::Played => "recently played first",
-            Self::MostPlayed => "most played first",
-            Self::Shortest => "shortest first",
-            Self::Longest => "longest first",
+            Self::Own => tr!("in their original order"),
+            Self::Name => tr!("by name"),
+            Self::NameDown => tr!("by name, Z to A"),
+            Self::Artist => tr!("by artist"),
+            Self::Album => tr!("by album"),
+            Self::Newest => tr!("newest first"),
+            Self::Oldest => tr!("oldest first"),
+            Self::Added => tr!("recently added first"),
+            Self::Liked => tr!("recently made favorite first"),
+            Self::Played => tr!("recently played first"),
+            Self::MostPlayed => tr!("most played first"),
+            Self::Shortest => tr!("shortest first"),
+            Self::Longest => tr!("longest first"),
         }
     }
 

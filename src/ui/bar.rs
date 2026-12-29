@@ -30,11 +30,11 @@ impl NowPlaying {
     pub fn new(panel: &Panel) -> Self {
         // A size of its own, or a long title would widen the window.
         let button = Button::builder(panel)
-            .with_label("Not connected")
+            .with_label(tr!("Not connected"))
             .with_size(Size::new(panel.from_dip_int(200), -1))
             .with_style(ButtonStyle::Left)
             .build();
-        button.set_tooltip("Opens the player's controls");
+        button.set_tooltip(tr!("Opens the player's controls"));
         Self {
             button,
             text: RefCell::default(),
@@ -107,11 +107,11 @@ impl Bar {
         };
 
         let first = row();
-        label(&first, "Pla&yer:");
+        label(&first, tr!("Pla&yer:"));
         let player = Choice::builder(dialog).build();
         first.add(&player, 1, SizerFlag::AlignCenterVertical, 0);
         let second = row();
-        label(&second, "&Now playing:");
+        label(&second, tr!("&Now playing:"));
         let now_playing = TextCtrl::builder(dialog)
             .with_size(Size::new(dialog.from_dip_int(360), -1))
             .with_style(TextCtrlStyle::ReadOnly)
@@ -129,11 +129,11 @@ impl Bar {
             );
             button
         };
-        let previous = button("Pre&vious");
-        let play = button("&Play");
-        let next = button("Ne&xt");
-        let stop = button("&Stop");
-        let favorite = button("Add to &favorites");
+        let previous = button(tr!("Pre&vious"));
+        let play = button(tr!("&Play"));
+        let next = button(tr!("Ne&xt"));
+        let stop = button(tr!("&Stop"));
+        let favorite = button(tr!("Add to &favorites"));
         let slider = |name: &str, max: f64, step: f64, page: f64, unit: &str| {
             ExactSlider::builder(dialog)
                 .with_name(name)
@@ -147,8 +147,8 @@ impl Bar {
                 .build()
                 .expect("the ranges are valid")
         };
-        let position = slider("Position", 1.0, 5.0, 30.0, "sec");
-        let volume = slider("Volume", 100.0, 2.0, 10.0, "%");
+        let position = slider(tr!("Position"), 1.0, 5.0, 30.0, tr!("sec"));
+        let volume = slider(tr!("Volume"), 100.0, 2.0, 10.0, "%");
         let options = row();
         let check = |text: &str| {
             let check = CheckBox::builder(dialog).with_label(text).build();
@@ -160,9 +160,9 @@ impl Bar {
             );
             check
         };
-        let mute = check("&Mute");
-        let shuffle = check("S&huffle");
-        label(&options, "&Repeat:");
+        let mute = check(tr!("&Mute"));
+        let shuffle = check(tr!("S&huffle"));
+        label(&options, tr!("&Repeat:"));
         let repeat = Choice::builder(dialog)
             .with_choices(Repeat::ALL.iter().map(|r| r.label().to_owned()).collect())
             .with_selection(Some(0))
@@ -258,7 +258,7 @@ impl Bar {
                 app.once_settled(move |app| {
                     if let Some(player) = app.selected() {
                         let args = json!({ "player_id": player.id, "position": value as i64 });
-                        app.send("players/cmd/seek", args, "Cannot move in the track");
+                        app.send("players/cmd/seek", args, tr!("Cannot move in the track"));
                     }
                 });
             });
@@ -306,12 +306,12 @@ impl App {
         if self.bar.borrow().is_some() {
             return;
         }
-        let dialog = Dialog::builder(&self.frame, "Player controls").build();
+        let dialog = Dialog::builder(&self.frame, tr!("Player controls")).build();
         let (bar, sizer) = Bar::new(&dialog);
         let bar = Rc::new(bar);
         let close = Button::builder(&dialog)
             .with_id(ID_CANCEL)
-            .with_label("&Close")
+            .with_label(tr!("&Close"))
             .build();
         wx_utils::add_single_button_footer(sizer, close);
         dialog.set_escape_id(ID_CANCEL);
@@ -360,19 +360,19 @@ impl App {
         let live = self.live.borrow();
         let leader = live.leader(&player);
         let text = match leader.now_playing() {
-            Some(text) => {
-                let word = if leader.state == PlayState::Playing {
-                    "playing"
-                } else {
-                    leader.state.word()
-                };
-                format!("{text}, {word} on {}", player.name)
+            Some(what) => {
+                let player = &player.name;
+                match leader.state {
+                    PlayState::Playing => tr!("{what}, playing on {player}", what, player),
+                    PlayState::Paused => tr!("{what}, paused on {player}", what, player),
+                    PlayState::Idle => tr!("{what}, stopped on {player}", what, player),
+                }
             }
-            None => format!("Nothing playing on {}", player.name),
+            None => tr!("Nothing playing on {player}", player = player.name),
         };
         let volume = match player.shown_volume() {
-            _ if player.muted => ", muted".into(),
-            Some(volume) => format!(", volume {volume}%"),
+            _ if player.muted => format!(", {}", tr!("muted")),
+            Some(volume) => format!(", {}", tr!("volume {volume}%", volume)),
             None => String::new(),
         };
         drop(live);
@@ -417,7 +417,7 @@ impl App {
         let playing = selected
             .as_ref()
             .is_some_and(|p| p.state == PlayState::Playing);
-        let action = if playing { "&Pause" } else { "&Play" };
+        let action = if playing { tr!("&Pause") } else { tr!("&Play") };
         if bar.play.get_label() != action {
             bar.play.set_label(action);
         }
@@ -521,9 +521,9 @@ impl App {
     pub fn now_playing_text(&self) -> String {
         let Some(player) = self.selected() else {
             return if self.is_connected() {
-                "No players"
+                tr!("No players")
             } else {
-                "Not connected"
+                tr!("Not connected")
             }
             .into();
         };
@@ -535,13 +535,13 @@ impl App {
 pub fn describe_playing(live: &super::live::Live, player: &crate::model::Player) -> String {
     let leader = live.leader(player);
     let Some(mut text) = leader.now_playing() else {
-        return "Nothing".into();
+        return tr!("Nothing").into();
     };
     if let Some(album) = leader.album.as_ref().filter(|a| !a.is_empty()) {
-        text = format!("{text}, from {album}");
+        text = tr!("{what}, from {album}", what = text, album);
     }
     if leader.state == PlayState::Paused {
-        text.push_str(", paused");
+        text.push_str(&format!(", {}", tr!("paused")));
     }
     text
 }

@@ -181,7 +181,7 @@ async fn keep_connected(
         }
         let reason = result
             .err()
-            .unwrap_or_else(|| "the server closed the connection".into());
+            .unwrap_or_else(|| tr!("the server closed the connection").into());
         tracing::warn!("player disconnected: {reason}");
         status(Status::Failed(reason));
         if started.elapsed() > Duration::from_secs(30) {
@@ -322,8 +322,8 @@ fn open_output(
     let (player, output, device) = if settings.silent {
         (None, Output::Silent, None)
     } else {
-        let device =
-            find_device(settings.device.as_deref()).ok_or("this computer has no sound output")?;
+        let device = find_device(settings.device.as_deref())
+            .ok_or(tr!("this computer has no sound output"))?;
         let id = device_id(&device);
         let now = session.controls().borrow().clone();
         let config = SyncedPlayerConfig {
@@ -424,23 +424,25 @@ async fn connect_and_play(
                     if answer.get("type").and_then(Value::as_str) == Some("auth_ok") {
                         break;
                     }
-                    return Err("the server refused the sign-in".to_owned());
+                    return Err(tr!("the server refused the sign-in").to_owned());
                 }
                 Some(Ok(Message::Close(frame))) => {
                     let reason = frame
                         .map(|f| f.reason.to_string())
                         .filter(|r| !r.is_empty());
-                    return Err(reason.unwrap_or_else(|| "the server closed the connection".into()));
+                    return Err(
+                        reason.unwrap_or_else(|| tr!("the server closed the connection").into())
+                    );
                 }
                 Some(Ok(_)) => {}
                 Some(Err(e)) => return Err(e.to_string()),
-                None => return Err("the server closed the connection".into()),
+                None => return Err(tr!("the server closed the connection").into()),
             }
         }
         builder.accept(socket).await.map_err(|e| e.to_string())
     };
     let client = tokio::select! {
-        client = tokio::time::timeout(CONNECT_TIMEOUT, connecting) => client.map_err(|_| "no answer".to_owned())??,
+        client = tokio::time::timeout(CONNECT_TIMEOUT, connecting) => client.map_err(|_| tr!("no answer").to_owned())??,
         () = wait_for_stop(&mut stopped) => return Ok(()),
     };
 
@@ -484,7 +486,7 @@ async fn connect_and_play(
                     }
                     Err(e) => {
                         decoder = None;
-                        status(Status::NoSound(format!("the audio format is not supported: {e}")));
+                        status(Status::NoSound(tr!("the audio format is not supported: {e}", e)));
                     }
                 },
                 Some(PlayerEvent::Audio(work)) => {

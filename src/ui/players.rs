@@ -19,8 +19,10 @@ pub struct PlayersPage {
 impl PlayersPage {
     pub fn new(parent: &Panel) -> Self {
         let panel = Panel::builder(parent).build();
-        let label = StaticText::builder(&panel).with_label("Players:").build();
-        let list = QuietList::new(&panel, "Players");
+        let label = StaticText::builder(&panel)
+            .with_label(tr!("Players:"))
+            .build();
+        let list = QuietList::new(&panel, tr!("Players"));
         let sizer = BoxSizer::builder(Orientation::Vertical).build();
         let gap = panel.from_dip_int(6);
         sizer.add(&label, 0, SizerFlag::All, gap);
@@ -74,37 +76,37 @@ impl PlayersPage {
                 .as_ref()
                 .is_some_and(|(_, controlled)| !controlled)
             {
-                add(id::SELECT_PLAYER, "&Control this player\tEnter");
+                add(id::SELECT_PLAYER, &menu!("&Control this player\tEnter"));
             }
-            add(id::PLAY_PAUSE, "&Play or pause\tSpace");
-            add(id::NEXT, "&Next track\tF9");
-            add(id::PREVIOUS, "P&revious track\tF7");
-            add(id::STOP, "&Stop\tShift+F8");
+            add(id::PLAY_PAUSE, &menu!("&Play or pause\tSpace"));
+            add(id::NEXT, &menu!("&Next track\tF9"));
+            add(id::PREVIOUS, &menu!("P&revious track\tF7"));
+            add(id::STOP, &menu!("&Stop\tShift+F8"));
             menu.append_separator();
-            add(id::VOLUME_UP, "Volume &up\tCtrl+Up");
-            add(id::VOLUME_DOWN, "Volume &down\tCtrl+Down");
+            add(id::VOLUME_UP, &menu!("Volume &up\tCtrl+Up"));
+            add(id::VOLUME_DOWN, &menu!("Volume &down\tCtrl+Down"));
             add(
                 id::MUTE,
-                if player.muted {
-                    "Un&mute\tCtrl+M"
+                &if player.muted {
+                    menu!("Un&mute\tCtrl+M")
                 } else {
-                    "&Mute\tCtrl+M"
+                    menu!("&Mute\tCtrl+M")
                 },
             );
             menu.append_separator();
-            add(id::JOIN, "&Join another player…\tCtrl+J");
+            add(id::JOIN, &menu!("&Join another player…\tCtrl+J"));
             if items.can_leave {
                 add(id::UNGROUP, &items.leave());
             }
-            add(id::GROUP, "Players in the &group…\tCtrl+G");
+            add(id::GROUP, &menu!("Players in the &group…\tCtrl+G"));
             menu.append_separator();
             if items.can_move {
-                add(id::TRANSFER, "Mo&ve the music to another player…");
+                add(id::TRANSFER, tr!("Mo&ve the music to another player…"));
             }
             if items.can_bring {
-                add(id::BRING, "&Bring the music here…");
+                add(id::BRING, tr!("&Bring the music here…"));
             }
-            add(id::SLEEP_TIMER, "Sleep &timer…");
+            add(id::SLEEP_TIMER, tr!("Sleep &timer…"));
             if items.on.is_some() {
                 add(id::POWER, items.power());
             }
@@ -164,7 +166,8 @@ impl App {
         self.track.replace(None);
         self.refresh();
         if say && let Some(player) = self.selected() {
-            self.speech.say(&format!("Controlling {}", player.name));
+            self.speech
+                .say(&tr!("Controlling {name}", name = player.name));
         }
     }
 
@@ -182,7 +185,7 @@ impl App {
             .and_then(|p| ids.iter().position(|id| *id == p.id));
         match ids.get(current.map_or(0, |i| (i + 1) % ids.len())) {
             Some(next) => self.select_player(next, true),
-            None => self.report("No players"),
+            None => self.report(tr!("No players")),
         }
     }
 
@@ -213,13 +216,13 @@ impl App {
         self.send(
             command,
             json!({ "player_id": player.id, "volume_level": volume.min(100) }),
-            "Cannot change the volume",
+            tr!("Cannot change the volume"),
         );
     }
 
     pub fn change_volume(self: &Rc<Self>, player: &Player, by: i16) {
         let Some(now) = player.shown_volume() else {
-            return self.report(&format!("{} has no volume control", player.name));
+            return self.report(&tr!("{name} has no volume control", name = player.name));
         };
         let volume = (i16::from(now) + by).clamp(0, 100) as u8;
         self.set_volume(player, volume);
@@ -244,13 +247,14 @@ impl App {
         };
         self.send(
             command,
-            json!({ "player_id": player.id, "muted": muted }),
-            "Cannot mute",
+            json!({ "player_id": player.id, tr!("muted"): muted }),
+            tr!("Cannot mute"),
         );
         if let Some(player) = self.live.borrow_mut().players.get_mut(&player.id) {
             player.muted = muted;
         }
-        self.speech.say(if muted { "Muted" } else { "Unmuted" });
+        self.speech
+            .say(if muted { tr!("Muted") } else { tr!("Unmuted") });
         self.refresh();
     }
 
@@ -258,7 +262,7 @@ impl App {
         self.send(
             "players/cmd/skip",
             json!({ "player_id": player.id, "seconds": by }),
-            "Cannot move in the track",
+            tr!("Cannot move in the track"),
         );
     }
 
@@ -293,15 +297,18 @@ impl App {
                 .unzip()
         };
         if rows.is_empty() {
-            let message = format!("There is no other player that {} can join.", player.name);
+            let message = tr!(
+                "There is no other player that {name} can join.",
+                name = player.name
+            );
             return super::dialogs::message(&self.frame, message, crate::APP_NAME);
         }
-        let title = format!("Join {} to another player", player.name);
+        let title = tr!("Join {name} to another player", name = player.name);
         let Some(i) = one_of(
             &self.frame,
             &title,
-            "&Play together with:",
-            "&Join",
+            tr!("&Play together with:"),
+            tr!("&Join"),
             &rows,
             0,
         ) else {
@@ -311,20 +318,20 @@ impl App {
         self.send_saying(
             "players/cmd/set_members",
             json!({ "target_player": target, "player_ids_to_add": [player.id] }),
-            "Cannot join it",
-            format!("{} joined {name}", player.name),
+            tr!("Cannot join it"),
+            tr!("{name} joined {leader}", name = player.name, leader = name),
         );
     }
 
     pub fn leave_group(self: &Rc<Self>, player: &Player) {
         if !self.live.borrow().can_leave(player) {
-            return self.report(&format!("{} is not in a group", player.name));
+            return self.report(&tr!("{name} is not in a group", name = player.name));
         }
-        let done = format!("{} left the group", player.name);
+        let done = tr!("{name} left the group", name = player.name);
         self.send_saying(
             "players/cmd/ungroup",
             json!({ "player_id": player.id }),
-            "Cannot leave the group",
+            tr!("Cannot leave the group"),
             done,
         );
     }
@@ -358,15 +365,15 @@ impl App {
             (leader.clone(), ids, rows)
         };
         if rows.is_empty() {
-            let message = format!(
-                "There are no players that can play together with {}.",
-                leader.name
+            let message = tr!(
+                "There are no players that can play together with {name}.",
+                name = leader.name
             );
             return super::dialogs::message(&self.frame, message, crate::APP_NAME);
         }
         let Some(ticked) = some_of(
             &self.frame,
-            &format!("Play together with {}", leader.name),
+            &tr!("Play together with {name}", name = leader.name),
             &rows,
         ) else {
             return;
@@ -388,15 +395,15 @@ impl App {
             self.send_saying(
                 "players/cmd/set_members",
                 args,
-                "Cannot group them",
-                "Group changed".into(),
+                tr!("Cannot group them"),
+                tr!("Group changed").into(),
             );
         }
     }
 
     pub fn transfer_dialog(self: &Rc<Self>, player: &Player) {
         let Some(from) = self.live.borrow().queue_of(player).map(|q| q.id.clone()) else {
-            return self.report("Nothing to move");
+            return self.report(tr!("Nothing to move"));
         };
         let here = self.here_id();
         let (targets, rows): (Vec<_>, Vec<_>) = {
@@ -407,13 +414,13 @@ impl App {
                 .unzip()
         };
         if rows.is_empty() {
-            return self.report("There is no other player");
+            return self.report(tr!("There is no other player"));
         }
         let Some(i) = one_of(
             &self.frame,
-            "Move the music",
-            "Move it &to:",
-            "&Move",
+            tr!("Move the music"),
+            tr!("Move it &to:"),
+            tr!("&Move"),
             &rows,
             0,
         ) else {
@@ -433,10 +440,17 @@ impl App {
                 .unzip()
         };
         if rows.is_empty() {
-            return self.report("No other player has music to bring here");
+            return self.report(tr!("No other player has music to bring here"));
         }
-        let title = format!("Bring the music to {}", player.name);
-        let Some(i) = one_of(&self.frame, &title, "Bring it &from:", "&Bring", &rows, 0) else {
+        let title = tr!("Bring the music to {name}", name = player.name);
+        let Some(i) = one_of(
+            &self.frame,
+            &title,
+            tr!("Bring it &from:"),
+            tr!("&Bring"),
+            &rows,
+            0,
+        ) else {
             return;
         };
         self.move_music(&queues[i], &player.id, &player.name);
@@ -446,8 +460,8 @@ impl App {
         self.send_saying(
             "player_queues/transfer",
             json!({ "source_queue_id": queue, "target_queue_id": target }),
-            "Cannot move the music",
-            format!("Moved to {name}"),
+            tr!("Cannot move the music"),
+            tr!("Moved to {name}", name),
         );
         self.select_player(target, false);
     }
@@ -470,8 +484,8 @@ impl App {
     }
 
     pub fn sleep_dialog(self: &Rc<Self>, player: &Player) {
-        let label = "&Minutes until the music stops (0 for never):";
-        let Some(minutes) = super::dialogs::number(&self.frame, "Sleep timer", label, 600, 30)
+        let label = tr!("Minutes until the music stops (0 for never):");
+        let Some(minutes) = super::dialogs::number(&self.frame, tr!("Sleep timer"), label, 600, 30)
         else {
             return;
         };
@@ -479,13 +493,18 @@ impl App {
             self.send(
                 "players/sleep_timer/clear",
                 json!({ "player_id": player.id }),
-                "Cannot stop the timer",
+                tr!("Cannot stop the timer"),
             );
-            self.report("No sleep timer");
+            self.report(tr!("No sleep timer"));
         } else {
             let args = json!({ "player_id": player.id, "seconds": minutes * 60 });
-            self.send("players/sleep_timer/set", args, "Cannot set the timer");
-            self.report(&format!("{} stops in {minutes} minutes", player.name));
+            self.send("players/sleep_timer/set", args, tr!("Cannot set the timer"));
+            self.report(&trn!(
+                minutes as usize,
+                "{name} stops in {n} minute",
+                "{name} stops in {n} minutes",
+                name = player.name
+            ));
         }
     }
 }

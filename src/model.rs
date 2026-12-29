@@ -60,13 +60,13 @@ pub fn duration(seconds: f64) -> String {
     let (h, m, s) = (total / 3600, total / 60 % 60, total % 60);
     let mut parts = Vec::new();
     if h > 0 {
-        parts.push(format!("{h} hr"));
+        parts.push(tr!("{h} hr", h));
     }
     if m > 0 {
-        parts.push(format!("{m} min"));
+        parts.push(tr!("{m} min", m));
     }
     if s > 0 || parts.is_empty() {
-        parts.push(format!("{s} sec"));
+        parts.push(tr!("{s} sec", s));
     }
     parts.join(" ")
 }
@@ -124,13 +124,20 @@ impl MediaType {
     }
 
     /// What a user calls it, after a name in a list of mixed things.
-    pub const fn word(self) -> &'static str {
+    pub fn word(self) -> &'static str {
         match self {
-            Self::Radio => "radio station",
-            Self::PodcastEpisode => "episode",
-            Self::SoundEffect => "sound",
-            Self::Other => "item",
-            other => other.id(),
+            Self::Radio => tr!("radio station"),
+            Self::PodcastEpisode => tr!("episode"),
+            Self::SoundEffect => tr!("sound"),
+            Self::Other => tr!("item"),
+            Self::Artist => tr!("artist"),
+            Self::Album => tr!("album"),
+            Self::Track => tr!("track"),
+            Self::Playlist => tr!("playlist"),
+            Self::Audiobook => tr!("audiobook"),
+            Self::Podcast => tr!("podcast"),
+            Self::Genre => tr!("genre"),
+            Self::Folder => tr!("folder"),
         }
     }
 
@@ -310,8 +317,8 @@ impl Item {
     pub fn number(&self) -> Option<String> {
         let track = self.track_number?;
         Some(match self.disc_number {
-            Some(disc) if disc > 1 => format!("disc {disc} track {track}"),
-            _ => format!("track {track}"),
+            Some(disc) if disc > 1 => tr!("disc {disc} track {track}", disc, track),
+            _ => tr!("track {track}", track),
         })
     }
 }
@@ -333,11 +340,11 @@ impl PlayState {
         }
     }
 
-    pub const fn word(self) -> &'static str {
+    pub fn word(self) -> &'static str {
         match self {
-            Self::Playing => "playing",
-            Self::Paused => "paused",
-            Self::Idle => "stopped",
+            Self::Playing => tr!("playing"),
+            Self::Paused => tr!("paused"),
+            Self::Idle => tr!("stopped"),
         }
     }
 }
@@ -481,7 +488,7 @@ impl Player {
     pub fn now_playing(&self) -> Option<String> {
         let title = self.title.as_ref()?;
         Some(match &self.artist {
-            Some(artist) => format!("{title} by {artist}"),
+            Some(artist) => tr!("{title} by {artist}", title, artist),
             None => title.clone(),
         })
     }
@@ -506,11 +513,11 @@ impl Repeat {
         }
     }
 
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
-            Self::Off => "Off",
-            Self::One => "This track",
-            Self::All => "Whole queue",
+            Self::Off => tr!("Off"),
+            Self::One => tr!("This track"),
+            Self::All => tr!("Whole queue"),
         }
     }
 }

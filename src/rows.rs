@@ -26,19 +26,19 @@ pub enum Detail {
 
 impl Detail {
     /// What the preferences call it.
-    pub const fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
-            Self::Artist => "Artist",
-            Self::Kind => "Kind, where they are mixed",
-            Self::Album => "Album",
-            Self::Number => "Track number",
-            Self::Year => "Year",
-            Self::Length => "Length",
-            Self::Source => "Source",
-            Self::Quality => "Sound quality",
-            Self::Progress => "How much was played",
-            Self::Favorite => "Favorite",
-            Self::Library => "In the library",
+            Self::Artist => tr!("Artist"),
+            Self::Kind => tr!("Kind, where they are mixed"),
+            Self::Album => tr!("Album"),
+            Self::Number => tr!("Track number"),
+            Self::Year => tr!("Year"),
+            Self::Length => tr!("Length"),
+            Self::Source => tr!("Source"),
+            Self::Quality => tr!("Sound quality"),
+            Self::Progress => tr!("How much was played"),
+            Self::Favorite => tr!("Favorite"),
+            Self::Library => tr!("In the library"),
         }
     }
 }
@@ -87,7 +87,7 @@ impl From<Value> for Details {
         let mut choices: Vec<Choice> = match &saved {
             Value::Array(list) => list
                 .iter()
-                .filter_map(|c| read(c.get("detail")?, c.get("shown")?))
+                .filter_map(|c| read(c.get("detail")?, c.get(tr!("shown"))?))
                 .collect(),
             Value::Object(map) => {
                 let known: Vec<Choice> = map
@@ -158,7 +158,7 @@ impl Rows {
                 names.push(name);
             }
         }
-        (!names.is_empty()).then(|| names.join(" and "))
+        (!names.is_empty()).then(|| names.join(tr!(" and ")))
     }
 
     /// The item as a line in a list: what tells rows apart first, details after.
@@ -169,7 +169,7 @@ impl Rows {
         parts.extend(shown.filter_map(|c| self.detail(c.detail, item, mixed)));
         // Always: it won't play.
         if !item.available {
-            parts.push("unavailable".into());
+            parts.push(tr!("unavailable").into());
         }
         parts.join(", ")
     }
@@ -191,12 +191,12 @@ impl Rows {
             Detail::Length => item.seconds.map(duration),
             Detail::Source => self.source(item).filter(|_| !folder),
             Detail::Quality => item.quality.clone().filter(|_| track),
-            Detail::Progress if item.fully_played => Some("played".into()),
+            Detail::Progress if item.fully_played => Some(tr!("played").into()),
             Detail::Progress => item
                 .resume_seconds
-                .map(|at| format!("played up to {}", duration(at))),
-            Detail::Favorite => item.favorite.then(|| "favorite".into()),
-            Detail::Library => item.in_library().then(|| "in the library".into()),
+                .map(|at| tr!("played up to {time}", time = duration(at))),
+            Detail::Favorite => item.favorite.then(|| tr!("favorite").into()),
+            Detail::Library => item.in_library().then(|| tr!("in the library").into()),
         }
     }
 
@@ -209,7 +209,7 @@ impl Rows {
             },
         };
         if !item.available {
-            label.push_str(", unavailable");
+            label.push_str(&format!(", {}", tr!("unavailable")));
         }
         label
     }

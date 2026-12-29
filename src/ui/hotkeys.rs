@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 
 use wx_utils::shortcuts::{KeyChord, ShortcutModel, TabScope};
 
+use crate::i18n::Marked;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Act {
     PlayPause,
@@ -28,26 +30,34 @@ pub enum Target {
 
 pub type Hotkey = (Target, Act);
 
-const COMMON: [(Act, &str, &str); 9] = [
-    (Act::PlayPause, "play_pause", "Play or pause"),
-    (Act::Stop, "stop", "Stop"),
-    (Act::Previous, "previous", "Previous track"),
-    (Act::Next, "next", "Next track"),
-    (Act::VolumeUp, "volume_up", "Volume up"),
-    (Act::VolumeDown, "volume_down", "Volume down"),
-    (Act::Mute, "mute", "Mute or unmute"),
-    (Act::WhatsPlaying, "whats_playing", "Say what's playing"),
+const COMMON: [(Act, &str, Marked); 9] = [
+    (Act::PlayPause, "play_pause", mark!("Play or pause")),
+    (Act::Stop, "stop", mark!("Stop")),
+    (Act::Previous, "previous", mark!("Previous track")),
+    (Act::Next, "next", mark!("Next track")),
+    (Act::VolumeUp, "volume_up", mark!("Volume up")),
+    (Act::VolumeDown, "volume_down", mark!("Volume down")),
+    (Act::Mute, "mute", mark!("Mute or unmute")),
+    (
+        Act::WhatsPlaying,
+        "whats_playing",
+        mark!("Say what's playing"),
+    ),
     (
         Act::FavoritePlaying,
         "favorite_playing",
-        "Add what's playing to favorites",
+        mark!("Add what's playing to favorites"),
     ),
 ];
 
-fn actions(target: Target) -> Vec<(Act, &'static str, &'static str)> {
+fn actions(target: Target) -> Vec<(Act, &'static str, Marked)> {
     let own = match target {
-        Target::ThisComputer => (Act::ShowWindow, "show_window", "Show or hide Monsun"),
-        Target::Selected => (Act::NextPlayer, "next_player", "Control the next player"),
+        Target::ThisComputer => (Act::ShowWindow, "show_window", mark!("Show or hide Monsun")),
+        Target::Selected => (
+            Act::NextPlayer,
+            "next_player",
+            mark!("Control the next player"),
+        ),
     };
     COMMON.into_iter().chain([own]).collect()
 }
@@ -120,7 +130,7 @@ impl ShortcutModel for Hotkeys {
     type Action = Act;
 
     fn tabs(&self) -> Vec<String> {
-        vec!["This computer".into(), "Selected player".into()]
+        vec![tr!("This computer").into(), tr!("Selected player").into()]
     }
 
     fn tab_scope(&self, _tab: usize) -> TabScope {
@@ -140,7 +150,7 @@ impl ShortcutModel for Hotkeys {
             .chain(actions(Target::Selected));
         all.into_iter()
             .find(|(act, ..)| *act == action)
-            .map_or("", |(.., label)| label)
+            .map_or("", |(.., label)| label.text())
             .to_owned()
     }
 

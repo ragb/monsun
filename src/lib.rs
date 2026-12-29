@@ -4,6 +4,10 @@
 //! window (`api`, `auth`, `library`, `player`, ...) don't depend on the UI, so
 //! they can be tested against a server on their own.
 
+// First, for the macros the others use.
+#[macro_use]
+pub mod i18n;
+
 pub mod api;
 pub mod auth;
 pub mod autostart;

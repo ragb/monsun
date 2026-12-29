@@ -46,22 +46,24 @@ pub fn run(parent: &Frame, address: &str) -> Option<SignedIn> {
 type Reached = (Url, Connection, Vec<Provider>);
 
 fn choose_server(parent: &Frame, address: &str) -> Option<Reached> {
-    let dialog = Dialog::builder(parent, "Sign in to Music Assistant").build();
+    let dialog = Dialog::builder(parent, tr!("Sign in to Music Assistant")).build();
     let form = Form::new(dialog);
-    let field = form.labeled("Server &address:", |p| {
+    let field = form.labeled(tr!("Server &address:"), |p| {
         TextCtrl::builder(p)
             .with_value(address)
             .with_size(Size::new(p.from_dip_int(360), -1))
             .build()
     });
-    field.set_tooltip("Such as homeassistant.local or http://192.168.1.10:8095");
-    let list = form.labeled_above("Servers &found on your network:", true, |p| {
+    field.set_tooltip(tr!(
+        "Such as homeassistant.local or http://192.168.1.10:8095"
+    ));
+    let list = form.labeled_above(tr!("Servers &found on your network:"), true, |p| {
         ListBox::builder(p)
-            .with_choices(vec!["Looking…".into()])
+            .with_choices(vec![tr!("Looking…").into()])
             .with_size(Size::new(-1, p.from_dip_int(110)))
             .build()
     });
-    let (ok, cancel) = build_ok_cancel_buttons(&dialog, "Con&tinue");
+    let (ok, cancel) = build_ok_cancel_buttons(&dialog, tr!("Con&tinue"));
     add_ok_cancel_footer(form.sizer(), ok, cancel);
     dialog.set_sizer_and_fit(form.sizer(), true);
     dialog.centre();
@@ -94,7 +96,9 @@ fn choose_server(parent: &Frame, address: &str) -> Option<Reached> {
                 .and_then(|i| shown.borrow().get(i as usize).cloned());
             list.clear();
             if servers.is_empty() {
-                list.append("None found yet. Still looking, or type the address above.");
+                list.append(tr!(
+                    "None found yet. Still looking, or type the address above."
+                ));
             }
             for server in &servers {
                 list.append(&format!("{}, {}", server.name, server.url));
@@ -152,7 +156,7 @@ fn choose_server(parent: &Frame, address: &str) -> Option<Reached> {
                 Ok(Err(e)) => {
                     message(
                         &dialog,
-                        format!("Cannot reach Music Assistant at {url}\n{e}"),
+                        tr!("Cannot reach Music Assistant at {url}\n{e}", url, e),
                         crate::APP_NAME,
                     );
                     field.set_focus();
@@ -177,10 +181,12 @@ enum Method {
 impl Method {
     fn label(&self) -> String {
         match self {
-            Self::Browser(id) if id == "homeassistant" => "Home Assistant, in your browser".into(),
-            Self::Browser(id) => format!("{id}, in your browser"),
-            Self::Password => "Music Assistant user name and password".into(),
-            Self::Token => "Access token".into(),
+            Self::Browser(id) if id == "homeassistant" => {
+                tr!("Home Assistant, in your browser").into()
+            }
+            Self::Browser(id) => tr!("{provider}, in your browser", provider = id),
+            Self::Password => tr!("Music Assistant user name and password").into(),
+            Self::Token => tr!("Access token").into(),
         }
     }
 }
@@ -204,32 +210,32 @@ fn choose_method(
     methods.sort_by_key(|m| !matches!(m, Method::Browser(_)));
     methods.push(Method::Token);
 
-    let dialog = Dialog::builder(parent, "Sign in to Music Assistant").build();
+    let dialog = Dialog::builder(parent, tr!("Sign in to Music Assistant")).build();
     let form = Form::new(dialog);
     let wide = Size::new(dialog.from_dip_int(320), -1);
-    let method = form.labeled("Sign in &with:", |p| {
+    let method = form.labeled(tr!("Sign in &with:"), |p| {
         Choice::builder(p)
             .with_choices(methods.iter().map(Method::label).collect())
             .with_selection(Some(0))
             .build()
     });
-    let user = form.labeled("&User name:", |p| {
+    let user = form.labeled(tr!("&User name:"), |p| {
         TextCtrl::builder(p).with_size(wide).build()
     });
-    let password = form.labeled("&Password:", |p| {
+    let password = form.labeled(tr!("&Password:"), |p| {
         TextCtrl::builder(p)
             .with_style(TextCtrlStyle::Password)
             .with_size(wide)
             .build()
     });
-    let token = form.labeled("Access &token:", |p| {
+    let token = form.labeled(tr!("Access &token:"), |p| {
         TextCtrl::builder(p)
             .with_style(TextCtrlStyle::Password)
             .with_size(wide)
             .build()
     });
-    token.set_tooltip("Made in Music Assistant, in your profile's settings");
-    let (ok, cancel) = build_ok_cancel_buttons(&dialog, "&Sign in");
+    token.set_tooltip(tr!("Made in Music Assistant, in your profile's settings"));
+    let (ok, cancel) = build_ok_cancel_buttons(&dialog, tr!("&Sign in"));
     let progress = form.add(|p| StaticText::builder(p).with_label(" ").build());
     add_ok_cancel_footer(form.sizer(), ok, cancel);
     dialog.set_sizer_and_fit(form.sizer(), true);
@@ -265,9 +271,13 @@ fn choose_method(
         let how = chosen();
         let (name, secret, pasted) = (user.get_value(), password.get_value(), token.get_value());
         let missing = match how {
-            Method::Password if name.trim().is_empty() => Some(("Enter your user name.", user)),
-            Method::Password if secret.is_empty() => Some(("Enter your password.", password)),
-            Method::Token if pasted.trim().is_empty() => Some(("Enter an access token.", token)),
+            Method::Password if name.trim().is_empty() => {
+                Some((tr!("Enter your user name."), user))
+            }
+            Method::Password if secret.is_empty() => Some((tr!("Enter your password."), password)),
+            Method::Token if pasted.trim().is_empty() => {
+                Some((tr!("Enter an access token."), token))
+            }
             _ => None,
         };
         if let Some((problem, field)) = missing {
@@ -277,9 +287,9 @@ fn choose_method(
         }
         ok.enable(false);
         let text = if matches!(how, Method::Browser(_)) {
-            "Finish signing in in your browser."
+            tr!("Finish signing in in your browser.")
         } else {
-            "Signing in…"
+            tr!("Signing in…")
         };
         progress.set_label(text);
         live_region::announce(progress, text);
@@ -301,7 +311,7 @@ fn choose_method(
                 }
                 Ok(Err(e)) => {
                     dialog.raise();
-                    message(&dialog, e, "Cannot sign in");
+                    message(&dialog, e, tr!("Cannot sign in"));
                 }
                 Err(_) => {}
             }

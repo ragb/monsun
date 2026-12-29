@@ -5,7 +5,8 @@ An accessible native [Music Assistant](https://www.music-assistant.io/) client a
 [wxDragon](https://github.com/AllenDang/wxDragon), so its controls are the system's own, and made to work
 well with screen readers.
 
-**To use it, read the [manual](docs/manual.md).** This page is for developers.
+**To use it, read the [manual](docs/manual.md)**, also in
+[European](docs/manual.pt-PT.md) and [Brazilian Portuguese](docs/manual.pt-BR.md). This page is for developers.
 
 ## Getting the installer
 
@@ -67,6 +68,16 @@ against Music Assistant 2.11.3.
 | Logs | `%LOCALAPPDATA%\Monsun\data\logs` | `~/Library/Application Support/Monsun/logs` |
 | Sign-in | Credential Manager | Keychain |
 
+## Translations
+
+The app's texts are in English in the code, inside the macros of `src/i18n.rs`, and in Portuguese in
+`po/pt_PT.po` and `po/pt_BR.po`. A new text needs a translation in both, with the same names in braces and an
+access key (`&`) that nothing else in its menu or dialog has. `cargo test` tells which are missing or wrong.
+Editors such as [Poedit](https://poedit.net/) open these files.
+
+The installer's texts are in `installer/monsun.nsi`, and the macOS permission text in
+`installer/package-macos.sh`.
+
 ## Where things are
 
 | Path | Has |
@@ -75,6 +86,7 @@ against Music Assistant 2.11.3.
 | `src/auth.rs`, `src/secrets.rs`, `src/discovery.rs` | Signing in, keeping the sign-in, finding servers |
 | `src/player.rs` | This computer's Sendspin player |
 | `src/model.rs`, `src/library.rs`, `src/order.rs`, `src/rows.rs` | What the server sends, the lists, their orders, and what rows say |
+| `src/i18n.rs`, `po` | The language, and the translations |
 | `src/ui` | The window, menus and dialogs. `commands.rs` has every command and its key |
 | `src/macos.rs`, `src/macos` | What macOS does its own way |
 | `installer` | Packaging for both systems |

@@ -3,6 +3,7 @@
 use serde_json::{Value, json};
 
 use crate::api::{ApiError, Client};
+use crate::i18n::Marked;
 use crate::model::{Item, MediaType};
 use crate::order::Order;
 use crate::rows::Rows;
@@ -179,14 +180,14 @@ impl Listing {
     }
 }
 
-const FAVORITE_KINDS: [(MediaType, &str); 7] = [
-    (MediaType::Track, "Tracks"),
-    (MediaType::Artist, "Artists"),
-    (MediaType::Album, "Albums"),
-    (MediaType::Playlist, "Playlists"),
-    (MediaType::Radio, "Radio stations"),
-    (MediaType::Podcast, "Podcasts"),
-    (MediaType::Audiobook, "Audiobooks"),
+const FAVORITE_KINDS: [(MediaType, Marked); 7] = [
+    (MediaType::Track, mark!("Favorite tracks")),
+    (MediaType::Artist, mark!("Favorite artists")),
+    (MediaType::Album, mark!("Favorite albums")),
+    (MediaType::Playlist, mark!("Favorite playlists")),
+    (MediaType::Radio, mark!("Favorite radio stations")),
+    (MediaType::Podcast, mark!("Favorite podcasts")),
+    (MediaType::Audiobook, mark!("Favorite audiobooks")),
 ];
 
 /// The server's name for a kind's commands: "music/<this>/library_items".
@@ -237,16 +238,16 @@ pub fn home() -> Vec<HomeRow> {
         )
     };
     let ways = [
-        library("Artists", MediaType::Artist),
-        library("Albums", MediaType::Album),
-        library("Tracks", MediaType::Track),
-        library("Playlists", MediaType::Playlist),
-        library("Radio stations", MediaType::Radio),
-        library("Podcasts", MediaType::Podcast),
-        library("Audiobooks", MediaType::Audiobook),
-        library("Genres", MediaType::Genre),
-        link("Favorites", Source::Favorites),
-        link("Browse music providers", Source::Browse(None)),
+        library(tr!("Artists"), MediaType::Artist),
+        library(tr!("Albums"), MediaType::Album),
+        library(tr!("Tracks"), MediaType::Track),
+        library(tr!("Playlists"), MediaType::Playlist),
+        library(tr!("Radio stations"), MediaType::Radio),
+        library(tr!("Podcasts"), MediaType::Podcast),
+        library(tr!("Audiobooks"), MediaType::Audiobook),
+        library(tr!("Genres"), MediaType::Genre),
+        link(tr!("Favorites"), Source::Favorites),
+        link(tr!("Browse music providers"), Source::Browse(None)),
     ];
     ways.map(HomeRow::from).into()
 }
@@ -284,14 +285,16 @@ fn go_on_with(unfinished: Vec<Item>, played: Vec<Item>) -> Vec<HomeRow> {
         }
     }
     let mut rows: Vec<HomeRow> = items.into_iter().map(|i| Entry::Item(i).into()).collect();
-    rows.extend(some_played.then(|| link("All recently played", Source::RecentlyPlayed).into()));
-    rows.extend(some_unfinished.then(|| link("All in progress", Source::InProgress).into()));
+    rows.extend(
+        some_played.then(|| link(tr!("All recently played"), Source::RecentlyPlayed).into()),
+    );
+    rows.extend(some_unfinished.then(|| link(tr!("All in progress"), Source::InProgress).into()));
     rows
 }
 
 /// The way to every group, there even when none could be read.
 pub fn all_recommendations() -> HomeRow {
-    link("All recommendations", Source::Discover).into()
+    link(tr!("All recommendations"), Source::Discover).into()
 }
 
 /// A few of each group of recommendations, those the server puts forward first.
@@ -433,7 +436,7 @@ pub async fn list(
                 .iter()
                 .map(|(kind, title)| {
                     link(
-                        &format!("Favorite {}", title.to_lowercase()),
+                        title.text(),
                         Source::Library {
                             kind: *kind,
                             favorites: true,
@@ -473,9 +476,9 @@ pub async fn list(
                 let mut listing = Listing::page(&albums, offset, limit);
                 if offset == 0 && query.filter.is_empty() {
                     let links = [
-                        link("Top tracks", Source::TopTracks(item.clone())),
-                        link("All tracks", Source::ArtistTracks(item.clone())),
-                        link("Similar artists", Source::SimilarArtists(item.clone())),
+                        link(tr!("Top tracks"), Source::TopTracks(item.clone())),
+                        link(tr!("All tracks"), Source::ArtistTracks(item.clone())),
+                        link(tr!("Similar artists"), Source::SimilarArtists(item.clone())),
                     ];
                     listing.entries.splice(0..0, links);
                 }

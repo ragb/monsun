@@ -50,6 +50,8 @@ pub struct Config {
     pub hotkeys: BTreeMap<String, String>,
     pub window: Option<[i32; 4]>,
     pub maximized: bool,
+    /// The ID of the language to use, or `None` for the system's.
+    pub language: Option<String>,
 }
 
 impl Default for Config {
@@ -77,6 +79,7 @@ impl Default for Config {
             hotkeys: BTreeMap::new(),
             window: None,
             maximized: false,
+            language: None,
         }
     }
 }

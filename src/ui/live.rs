@@ -177,12 +177,12 @@ impl Live {
 
     /// "Kitchen, playing Song by Ana, grouped with Bathroom", to choose a player by.
     pub fn brief(&self, player: &Player) -> String {
-        let mut text = format!("{}, {}", player.name, player.state.word());
-        if player.state != PlayState::Idle
-            && let Some(playing) = player.now_playing()
-        {
-            text.push_str(&format!(" {playing}"));
-        }
+        let state = match (player.state, player.now_playing()) {
+            (PlayState::Playing, Some(what)) => tr!("playing {what}", what),
+            (PlayState::Paused, Some(what)) => tr!("paused {what}", what),
+            (state, _) => state.word().to_owned(),
+        };
+        let mut text = format!("{}, {state}", player.name);
         if let Some(others) = self.grouped_with(player) {
             text.push_str(&format!(", {others}"));
         }
@@ -192,14 +192,14 @@ impl Live {
     /// "grouped with Bathroom" for the player that leads, "joined to Kitchen" for one that follows.
     fn grouped_with(&self, player: &Player) -> Option<String> {
         if self.follows(player) {
-            return Some(format!("joined to {}", self.leader(player).name));
+            return Some(tr!("joined to {leader}", leader = self.leader(player).name));
         }
         let others = player.members.iter().filter(|m| **m != player.id);
         let others: Vec<_> = others
             .filter_map(|id| self.players.get(id))
             .map(|p| p.name.as_str())
             .collect();
-        (!others.is_empty()).then(|| format!("grouped with {}", others.join(", ")))
+        (!others.is_empty()).then(|| tr!("grouped with {others}", others = others.join(", ")))
     }
 
     /// The queue `player` plays from, or `None` while it plays something else, such as Spotify Connect.
@@ -215,14 +215,14 @@ impl Live {
     pub fn describe(&self, player: &Player, here: Option<&str>, selected: Option<&str>) -> String {
         let mut parts = vec![player.name.clone()];
         if Some(player.id.as_str()) == here {
-            parts.push("this computer".into());
+            parts.push(tr!("this computer").into());
         }
         if Some(player.id.as_str()) == selected {
-            parts.push("controlled now".into());
+            parts.push(tr!("controlled now").into());
         }
         let off = player.can_power && player.powered == Some(false);
         parts.push(if off {
-            "off".into()
+            tr!("off").into()
         } else {
             player.state.word().to_owned()
         });
@@ -232,10 +232,10 @@ impl Live {
             parts.push(playing);
         }
         if let Some(volume) = player.volume {
-            parts.push(format!("volume {volume}%"));
+            parts.push(tr!("volume {volume}%", volume));
         }
         if player.muted {
-            parts.push("muted".into());
+            parts.push(tr!("muted").into());
         }
         parts.extend(self.grouped_with(player));
         parts.join(", ")

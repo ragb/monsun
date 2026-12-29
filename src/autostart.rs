@@ -9,14 +9,14 @@ use auto_launch::{AutoLaunch, AutoLaunchBuilder};
 pub const TRAY_ARG: &str = "--tray";
 
 fn launcher() -> Result<AutoLaunch> {
-    let exe = std::env::current_exe().context("finding the program file")?;
+    let exe = std::env::current_exe().context(tr!("finding the program file"))?;
     AutoLaunchBuilder::new()
         .set_app_name(crate::APP_NAME)
         // Written as it is: the quotes cover paths with spaces.
         .set_app_path(&format!("\"{}\"", exe.display()))
         .set_args(&[TRAY_ARG])
         .build()
-        .context("setting up start at sign-in")
+        .context(tr!("setting up start at sign-in"))
 }
 
 pub fn is_enabled() -> bool {
@@ -28,8 +28,12 @@ pub fn is_enabled() -> bool {
 pub fn set_enabled(enabled: bool) -> Result<()> {
     let launcher = launcher()?;
     if enabled {
-        launcher.enable().context("turning on start at sign-in")
+        launcher
+            .enable()
+            .context(tr!("turning on start at sign-in"))
     } else {
-        launcher.disable().context("turning off start at sign-in")
+        launcher
+            .disable()
+            .context(tr!("turning off start at sign-in"))
     }
 }

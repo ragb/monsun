@@ -1,0 +1,364 @@
+# Manual do Monsun
+
+[English](manual.md) | Português (Portugal) | [Português (Brasil)](manual.pt-BR.md)
+
+O Monsun reproduz e controla a música do seu servidor [Music Assistant](https://www.music-assistant.io/)
+a partir do Windows ou do macOS. Foi feito para se usar com o teclado e um leitor de ecrã.
+
+Índice:
+
+- [Instalar](#instalar)
+- [Primeiro arranque](#primeiro-arranque)
+- [A janela](#a-janela)
+- [Encontrar música](#encontrar-música)
+- [Reproduzir música](#reproduzir-música)
+- [A fila](#a-fila)
+- [Leitores](#leitores)
+- [Favoritos, biblioteca e playlists](#favoritos-biblioteca-e-playlists)
+- [Podcasts e audiolivros](#podcasts-e-audiolivros)
+- [Teclas de atalho globais](#teclas-de-atalho-globais)
+- [Preferências](#preferências)
+- [Quando algo corre mal](#quando-algo-corre-mal)
+- [Todas as teclas](#todas-as-teclas)
+
+As teclas deste manual são as do Windows. No macOS, use `Command` em vez de `Ctrl` e `Option` em vez de
+`Alt`. Onde se lê área de notificação, o macOS tem a barra de menus.
+
+Neste manual, um leitor é um dispositivo que toca música, como uma coluna ou este computador.
+
+## Instalar
+
+Precisa de um servidor Music Assistant. O Monsun é testado com a versão 2.11.3.
+
+### Windows
+
+1. Execute `monsun-<versão>-setup.exe`. Não precisa de direitos de administrador.
+2. Escolha a pasta, se quer um atalho no ambiente de trabalho e se o Monsun arranca quando entra no
+   Windows.
+3. Na última página, deixe marcado "Iniciar o Monsun agora".
+
+Para atualizar, execute o instalador mais recente. Ele fecha primeiro o Monsun e mantém as suas
+definições.
+
+Para desinstalar, use a lista de aplicações instaladas do Windows. É-lhe perguntado se quer remover também
+as definições e o início de sessão guardado.
+
+### macOS
+
+1. Abra `monsun-<versão>-macos-<arquitetura>.dmg` e arraste o Monsun para Aplicações. Precisa do macOS 11
+   ou mais recente.
+2. Se o macOS recusar abri-lo da primeira vez, escolha Abrir na mesma em Definições do Sistema >
+   Privacidade e segurança.
+3. Quando o macOS perguntar, deixe o Monsun usar a rede local. Precisa dela para chegar ao seu servidor.
+
+Para desinstalar, desligue primeiro o arranque com o sistema, nas preferências. Depois saia do Monsun e
+mova-o para o Lixo.
+
+## Primeiro arranque
+
+1. **Escolha o servidor.** O Monsun mostra os que encontra na sua rede. Também pode escrever um endereço,
+   como `http://192.168.1.10:8095`.
+2. **Inicie sessão** de uma das formas que o servidor oferece:
+   - com o Home Assistant, no navegador
+   - com um nome de utilizador e palavra-passe do Music Assistant
+   - com um token de acesso, criado nas definições do seu perfil no Music Assistant
+3. **Responda a algumas perguntas:** se este computador é um leitor, o nome e a saída de som dele, se o
+   Monsun arranca com o computador, se continua a funcionar quando fecha a janela e se quer usar teclas de
+   atalho globais. Pode mudar tudo mais tarde nas [preferências](#preferências).
+
+A sessão fica iniciada. O Monsun usa uma conta de cada vez: para mudar, escolha Ficheiro > Terminar a
+sessão e inicie sessão de novo.
+
+## A janela
+
+De cima para baixo, a janela tem:
+
+- a barra de menus, com todos os comandos e as suas teclas
+- o ecrã inicial, ou a lista que abriu
+- um botão que diz o que está a tocar e abre os controlos do leitor, e depois os botões **Fila** e
+  **Leitores**
+- a barra de estado, com a ligação ou a última mensagem, e o que o leitor deste computador está a fazer
+
+`Tab` passa de uns para os outros. `F6` salta entre as listas e o que está a tocar.
+
+### O ecrã inicial
+
+O Monsun abre aqui. Tem um campo de pesquisa e três listas curtas. `Tab` passa de uma para a seguinte, e as
+setas andam dentro de cada uma:
+
+- **Continuar a ouvir:** os podcasts e audiolivros que não acabou e, depois, o que ouviu por último.
+- **A sua biblioteca:** Artistas, Álbuns, Faixas, Playlists, Estações de rádio, Podcasts, Audiolivros,
+  Géneros, Favoritos e as pastas dos seus serviços de música.
+- **Descobrir:** recomendações do servidor e dos serviços de música. Cada uma diz de que grupo vem. A
+  última linha, Todas as recomendações, abre todos os grupos.
+
+Continuar a ouvir termina com linhas que abrem tudo o que ouviu ou não acabou. Esta lista não aparece
+enquanto não tiver nada.
+
+### Abrir
+
+- `Enter` abre o item em que está, ou reproduz se for uma faixa, uma estação de rádio ou um episódio.
+- `Backspace` volta atrás.
+- `Alt+Home` volta ao ecrã inicial a partir de qualquer sítio.
+- A tecla do menu de contexto, ou `Shift+F10`, tem tudo o que pode fazer com o item.
+
+O que abre ocupa o lugar do ecrã inicial, numa só lista.
+
+### Fechar a janela
+
+Fechar a janela não para a música: o Monsun continua na área de notificação. Para sair, escolha Ficheiro >
+Sair, ou prima `Ctrl+Q`. Este computador deixa então de ser um leitor.
+
+## Encontrar música
+
+### Pesquisar
+
+Prima `Ctrl+F` em qualquer sítio, ou use o campo de pesquisa do ecrã inicial. Escreva e prima `Enter`. O
+campo Tipo, ao lado, limita a pesquisa a artistas, álbuns, faixas e outros.
+
+### Saltar para um nome
+
+Em qualquer lista, escreva o início de um nome para ir até ele.
+
+### Filtrar
+
+Por cima da maior parte das listas há um campo Filtro. Prima `Shift+Tab` na lista, ou `Ctrl+Shift+F`, e
+escreva: só ficam as linhas com esse texto.
+
+- `Enter` vai para a lista.
+- `Escape` traz todas as linhas de volta.
+
+Pode filtrar a biblioteca, o conteúdo de artistas, álbuns, playlists e podcasts, e as pastas de um serviço
+de música.
+
+### Ordenar
+
+`Ctrl+Shift+S` pergunta a ordem. As opções dependem da lista: nome, artista, álbum, mais novos, adicionados
+há menos tempo, mais ouvidos, mais longos e outras.
+
+Cada tipo de lista da biblioteca lembra-se da sua ordem. Os álbuns e as playlists voltam à ordem original da
+próxima vez que os abrir. Até lá, ao reproduzir a partir de um deles, a música segue a ordem que vê. Os
+resultados da pesquisa e as recomendações não podem ser ordenados.
+
+## Reproduzir música
+
+Numa faixa, `Enter` reproduz. Num artista, álbum ou playlist, `Enter` abre e `Ctrl+Enter` reproduz.
+
+| Tecla | O que faz |
+| --- | --- |
+| `Ctrl+Enter` | Reproduz agora |
+| `Ctrl+Shift+Enter` | Reproduz depois da faixa atual |
+| `Shift+Enter` | Adiciona ao fim da fila |
+
+Item > Iniciar uma rádio a partir disto reproduz música parecida.
+
+Enquanto algo toca:
+
+| Tecla | O que faz |
+| --- | --- |
+| `F8` | Reproduzir ou pausar |
+| `Shift+F8` | Parar |
+| `F7`, `F9` | Faixa anterior, faixa seguinte |
+| `Shift+F7`, `Shift+F9` | Recuar, avançar |
+| `Ctrl+Seta para cima`, `Ctrl+Seta para baixo` | Volume |
+| `Ctrl+M` | Silenciar ou repor o som |
+| `Ctrl+T` | Diz o que está a tocar |
+
+`Ctrl+4`, ou o botão por baixo da lista, abre os controlos do leitor: leitor, posição, volume, silenciar,
+ordem aleatória, repetir e um botão para adicionar o que está a tocar aos favoritos. `Escape` fecha-os.
+
+A música vai para o leitor que controla, que pode não ser este computador. Veja [Leitores](#leitores).
+
+## A fila
+
+`Ctrl+2`, ou o botão Fila, mostra o que vai tocar.
+
+- `Enter` reproduz a partir dessa faixa.
+- `Delete` retira-a.
+- `Alt+Seta para cima` e `Alt+Seta para baixo` mudam-na de lugar.
+- `Backspace` volta à sua música.
+
+O menu Fila tem também a ordem aleatória (`Ctrl+H`), a repetição, continuar com música semelhante no fim,
+guardar a fila como playlist e esvaziá-la.
+
+## Leitores
+
+`Ctrl+3`, ou o botão Leitores, mostra os seus leitores: este computador e todos os outros que a sua conta
+pode usar. Cada um diz o que está a fazer, o volume e com quem toca.
+
+### Escolher o que controla
+
+Prima `Enter` num leitor. A partir daí, tudo o que reproduzir e todas as teclas de reprodução vão para ele.
+`Ctrl+P` passa ao leitor seguinte a partir de qualquer sítio.
+
+Na lista de leitores, `Espaço`, as teclas de volume e o menu Leitores são sobre o leitor em que está, mesmo
+que controle outro. Em todo o resto, são sobre o que controla. O primeiro item do menu Leitores diz qual é.
+
+### Tocar em conjunto em vários leitores
+
+- **Para juntar a outro leitor**, prima `Ctrl+J` e escolha qual. Os que estão a tocar aparecem primeiro.
+- **Para escolher quem toca em conjunto**, prima `Ctrl+G` e marque os leitores que quer. Funciona a partir
+  de qualquer leitor do grupo.
+- **Para voltar a tocar sozinho**, escolha Leitores > Deixar. Os outros continuam a tocar.
+
+Um leitor só oferece aqueles com que pode tocar em conjunto.
+
+### Passar a música
+
+- **Passar a música para outro leitor** continua a tocar noutro sítio, a partir do mesmo ponto da fila.
+- **Trazer a música para aqui** faz o contrário: vai buscar a música de outro leitor.
+
+### Temporizador e ligar ou desligar
+
+Leitores > Temporizador para adormecer para a música ao fim de alguns minutos. Escreva 0 para o cancelar. Os
+leitores que se podem ligar e desligar têm isso no mesmo menu.
+
+## Favoritos, biblioteca e playlists
+
+- `Ctrl+D` adiciona o item aos favoritos, ou remove-o.
+- `Ctrl+Shift+D` adiciona o que está a tocar, onde quer que esteja. Na rádio, adiciona a música que está a
+  dar, se a estação disser qual é e os seus serviços de música a tiverem. O Monsun diz-lhe que música
+  adicionou: é encontrada pelo nome, por isso confirme que é a certa.
+- Item > Adicionar ou remover da biblioteca faz o que diz.
+- `Ctrl+L` adiciona uma faixa a uma playlist, ou a uma nova.
+
+Numa playlist que possa alterar:
+
+- `Alt+Seta para cima` e `Alt+Seta para baixo` mudam uma faixa de lugar. É preciso estar na ordem original da
+  playlist e sem filtro.
+- `Delete` retira-a da playlist.
+
+Na lista de playlists, `Delete` remove aquela em que está, depois de perguntar. Uma playlist feita no Music
+Assistant é eliminada de vez. Uma de um serviço de música só sai da sua biblioteca. Às que foram feitas no
+Music Assistant também pode mudar o nome, no menu de contexto.
+
+## Podcasts e audiolivros
+
+- Item > Marcar como ouvido ou não ouvido regista o que já ouviu.
+- Ver > Ocultar os episódios ouvidos deixa só os que não ouviu.
+- Reprodução > Velocidade toca de metade a três vezes a velocidade normal.
+
+## Teclas de atalho globais
+
+Controlam a música a partir de qualquer programa. Estão desligadas até as ligar, no primeiro arranque ou nas
+preferências. São para o leitor deste computador, seja qual for o que controla na janela:
+
+| Tecla | O que faz |
+| --- | --- |
+| `Ctrl+Alt+Shift+Espaço` | Reproduzir ou pausar |
+| `Ctrl+Alt+Shift+End` | Parar |
+| `Ctrl+Alt+Shift+Page Up` | Faixa anterior |
+| `Ctrl+Alt+Shift+Page Down` | Faixa seguinte |
+| `Ctrl+Alt+Shift+Seta para cima` | Aumentar o volume |
+| `Ctrl+Alt+Shift+Seta para baixo` | Diminuir o volume |
+| `Ctrl+Alt+Shift+M` | Silenciar ou repor o som |
+| `Ctrl+Alt+Shift+W` | Dizer o que está a tocar |
+| `Ctrl+Alt+Shift+S` | Mostrar ou ocultar a janela |
+
+Para as mudar, abra Preferências > Teclas de atalho globais > Alterar as teclas de atalho. Aí também pode:
+
+- dar uma tecla a adicionar o que está a tocar aos favoritos, que de início não tem nenhuma
+- definir teclas para o leitor que controla, no separador "Leitor selecionado"
+
+Se outro programa já usar uma tecla, o Monsun diz-lhe qual.
+
+## Preferências
+
+`Ctrl+,` abre-as. Têm quatro separadores.
+
+**Geral**
+
+- o idioma do Monsun. Muda da próxima vez que o iniciar
+- arrancar com o computador, oculto na área de notificação
+- continuar aí quando a janela é fechada ou minimizada
+- dizer cada nova faixa no leitor que controla
+- quanto muda cada toque nas teclas de volume, e quanto se avança ou recua
+
+**Detalhes dos itens**
+
+O que ouve depois do nome de cada música, álbum e outros: artista, álbum, ano, duração, origem, qualidade do
+som e mais. `Espaço` mostra ou oculta um, e `Alt+Seta para cima` e `Alt+Seta para baixo` mudam a ordem.
+
+**Este computador**
+
+- se é um leitor, o nome e a saída de som
+- um atraso a compensar, em milissegundos. Aumente-o se este computador tocar atrasado em relação aos outros
+  leitores, como pode acontecer com colunas Bluetooth
+
+**Teclas de atalho globais**
+
+Liga-as ou desliga-as, e muda-as.
+
+## Quando algo corre mal
+
+**O servidor não aparece.** Escreva o endereço, com a porta, como `http://192.168.1.10:8095`. No macOS,
+confirme que o Monsun está permitido em Definições do Sistema > Privacidade e segurança > Rede local.
+
+**Não há som.** Veja que leitor controla: o botão por baixo da lista diz qual é. Se for este computador,
+confirme a saída de som nas preferências. A barra de estado diz o que o leitor dele está a fazer.
+
+**Este computador não está na lista de leitores.** Confirme que "Usar este computador como leitor" está
+ligado nas preferências.
+
+**Uma tecla de atalho não faz nada.** Confirme que as teclas de atalho globais estão ligadas nas
+preferências. Se estiverem, outro programa pode ter a mesma tecla: escolha outra.
+
+**A música não está a tempo com outro leitor.** Mude o atraso em Preferências > Este computador.
+
+**Quer comunicar um problema.** Ajuda > Abrir a pasta de registos tem os ficheiros que dizem o que
+aconteceu.
+
+## Todas as teclas
+
+### Em qualquer sítio
+
+| Tecla | O que faz |
+| --- | --- |
+| `Ctrl+1`, `Ctrl+2`, `Ctrl+3` | Música, fila, leitores |
+| `Ctrl+4` | Os controlos do leitor |
+| `Alt+Home` | O ecrã inicial |
+| `F6` | Entre as listas e o que está a tocar |
+| `Ctrl+F` | Pesquisar |
+| `Ctrl+Shift+F` | Filtrar |
+| `Ctrl+Shift+S` | Ordenar |
+| `F5` | Atualizar |
+| `F7`, `F8`, `F9` | Faixa anterior, reproduzir ou pausar, faixa seguinte |
+| `Shift+F7`, `Shift+F8`, `Shift+F9` | Recuar, parar, avançar |
+| `Ctrl+Seta para cima`, `Ctrl+Seta para baixo`, `Ctrl+M` | Aumentar o volume, diminuir o volume, silenciar |
+| `Ctrl+T` | Dizer o que está a tocar |
+| `Ctrl+Shift+D` | Adicionar o que está a tocar aos favoritos |
+| `Ctrl+H` | Ordem aleatória |
+| `Ctrl+P` | Controlar o leitor seguinte |
+| `Ctrl+J` | Juntar a outro leitor |
+| `Ctrl+G` | Leitores no grupo |
+| `Ctrl+,` | Preferências |
+| `Ctrl+W` | Ocultar na área de notificação |
+| `Ctrl+Q` | Sair |
+
+### Num item
+
+| Tecla | O que faz |
+| --- | --- |
+| `Enter` | Abrir, ou reproduzir uma faixa |
+| `Backspace`, `Alt+Seta para a esquerda` | Voltar atrás |
+| `Ctrl+Enter` | Reproduzir |
+| `Ctrl+Shift+Enter` | Reproduzir a seguir |
+| `Shift+Enter` | Adicionar à fila |
+| `Ctrl+D` | Adicionar ou remover dos favoritos |
+| `Ctrl+L` | Adicionar a uma playlist |
+| `Delete` | Retirar da fila ou da playlist, ou remover uma playlist |
+| `Alt+Seta para cima`, `Alt+Seta para baixo` | Mudar de lugar, na fila ou numa playlist |
+| `Shift+F10` | Menu de contexto |
+
+### Num leitor
+
+| Tecla | O que faz |
+| --- | --- |
+| `Enter` | Controlá-lo |
+| `Espaço` | Reproduzir ou pausar |
+| `Shift+F10` | Menu de contexto |
+
+## O nome
+
+Monsun é a monção, palavra que outras línguas foram buscar ao português: o vento que os marinheiros esperavam
+para atravessar o oceano. Este leva a sua música pela casa.

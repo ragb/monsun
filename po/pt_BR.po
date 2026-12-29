@@ -1,0 +1,2311 @@
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Monsun\n"
+"Language: pt_BR\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+#. Menus
+msgid "&File"
+msgstr "&Arquivo"
+
+#. Menus
+msgid "&Item"
+msgstr "&Item"
+
+#. Menus
+msgid "&Playback"
+msgstr "&Reprodução"
+
+#. Menus
+msgid "&Queue"
+msgstr "Fi&la"
+
+#. Menus
+msgid "P&layers"
+msgstr "Repro&dutores"
+
+#. Menus
+msgid "&Players"
+msgstr "Repro&dutores"
+
+#. Menus
+msgid "&View"
+msgstr "E&xibir"
+
+#. Menus
+msgid "&Help"
+msgstr "Aj&uda"
+
+#. Menus
+msgid "Sign &in…"
+msgstr "&Entrar…"
+
+#. Menus
+msgid "Sign &out…"
+msgstr "Sair da &conta…"
+
+#. Menus
+msgid "Sign &out {user}…"
+msgstr "Sair da &conta de {user}…"
+
+#. Menus
+msgid "Your Music Assistant account"
+msgstr "Sua conta do Music Assistant"
+
+#. Menus
+msgid "&Preferences…"
+msgstr "&Preferências…"
+
+#. Menus
+msgid "The player on this computer, hotkeys and more"
+msgstr "O reprodutor neste computador, atalhos e mais"
+
+#. Menus
+msgid "Hide to the &notification area"
+msgstr "&Ocultar na área de notificação"
+
+#. Menus
+msgid "Hide to the &menu bar"
+msgstr "Ocultar &na barra de menus"
+
+#. Menus
+msgid "Close the window and keep playing"
+msgstr "Fechar a janela e continuar tocando"
+
+#. Menus
+msgid "E&xit"
+msgstr "S&air"
+
+#. Menus
+msgid "Stop the player on this computer and quit"
+msgstr "Parar o reprodutor neste computador e sair"
+
+#. Menus
+msgid "&Play"
+msgstr "&Reproduzir"
+
+#. Menus
+msgid "Play it now"
+msgstr "Reproduzir agora"
+
+#. Menus
+msgid "Play &next"
+msgstr "Reproduzir a &seguir"
+
+#. Menus
+msgid "Play it after the current track"
+msgstr "Reproduzir depois da faixa atual"
+
+#. Menus
+msgid "Add to the &queue"
+msgstr "Adicionar à &fila"
+
+#. Menus
+msgid "Play it after everything else"
+msgstr "Reproduzir depois de todo o resto"
+
+#. Menus
+msgid "Start a &radio from it"
+msgstr "Iniciar uma rá&dio a partir disto"
+
+#. Menus
+msgid "Play music like it"
+msgstr "Reproduzir música parecida"
+
+#. Menus
+msgid "Add to or remove from &favorites"
+msgstr "Adicionar ou remover dos fa&voritos"
+
+#. Menus
+msgid "Add to or remove from the &library"
+msgstr "Adicionar ou remover da &biblioteca"
+
+#. Menus
+msgid "Add to a play&list…"
+msgstr "Adicionar a uma &playlist…"
+
+#. Menus
+msgid "Mark as pla&yed or unplayed"
+msgstr "Marcar como &ouvido ou não ouvido"
+
+#. Menus
+msgid "For podcast episodes and audiobooks"
+msgstr "Para episódios de podcasts e audiolivros"
+
+#. Menus
+msgid "Go to the &artist"
+msgstr "Ir para o &artista"
+
+#. Menus
+msgid "Go to the al&bum"
+msgstr "Ir para o álb&um"
+
+#. Menus
+msgid "&Play or pause"
+msgstr "&Reproduzir ou pausar"
+
+#. Menus
+msgid "&Stop"
+msgstr "&Parar"
+
+#. Menus
+msgid "P&revious track"
+msgstr "Faixa a&nterior"
+
+#. Menus
+msgid "&Next track"
+msgstr "Pró&xima faixa"
+
+#. Menus
+msgid "Skip &back"
+msgstr "Retro&ceder"
+
+#. Menus
+msgid "Skip &forward"
+msgstr "&Avançar"
+
+#. Menus
+msgid "Spee&d…"
+msgstr "&Velocidade…"
+
+#. Menus
+msgid "For podcasts and audiobooks"
+msgstr "Para podcasts e audiolivros"
+
+#. Menus
+msgid "Volume &up"
+msgstr "A&umentar o volume"
+
+#. Menus
+msgid "Volume &down"
+msgstr "&Diminuir o volume"
+
+#. Menus
+msgid "&Mute or unmute"
+msgstr "Silenciar ou reativar o s&om"
+
+#. Menus
+msgid "Say &what's playing"
+msgstr "Dizer o que está &tocando"
+
+#. Menus
+msgid "Add what's playing to fa&vorites"
+msgstr "Adicionar o que está tocando aos &favoritos"
+
+#. Menus
+msgid "On the radio, the song that is on"
+msgstr "No rádio, a música que está tocando"
+
+#. Menus
+msgid "&Shuffle"
+msgstr "&Ordem aleatória"
+
+#. Menus
+msgid "Play the queue in random order"
+msgstr "Reproduzir a fila em ordem aleatória"
+
+#. Menus
+msgid "Repeat &off"
+msgstr "&Não repetir"
+
+#. Menus
+msgid "Repeat this &track"
+msgstr "Repetir esta &faixa"
+
+#. Menus
+msgid "Repeat the whole &queue"
+msgstr "Repetir &toda a fila"
+
+#. Menus
+msgid "&Keep playing similar music at the end"
+msgstr "&Continuar com músicas parecidas no fim"
+
+#. Menus
+msgid "&Remove the selected track"
+msgstr "&Retirar a faixa selecionada"
+
+#. Menus
+msgid "Delete in the queue"
+msgstr "Delete na fila"
+
+#. Menus
+msgid "Move the selected track &up"
+msgstr "Mover a faixa selecionada para c&ima"
+
+#. Menus
+msgid "Alt+Up in the queue"
+msgstr "Alt+Seta para cima na fila"
+
+#. Menus
+msgid "Move the selected track &down"
+msgstr "Mover a faixa selecionada para bai&xo"
+
+#. Menus
+msgid "Alt+Down in the queue"
+msgstr "Alt+Seta para baixo na fila"
+
+#. Menus
+msgid "Save as a &playlist…"
+msgstr "Salvar como &playlist…"
+
+#. Menus
+msgid "&Clear the queue"
+msgstr "&Esvaziar a fila"
+
+#. Menus
+msgid "&Control this player"
+msgstr "&Controlar este reprodutor"
+
+#. Menus
+msgid "&Control {name}"
+msgstr "&Controlar {name}"
+
+#. Menus
+msgid "&Controlling {name}"
+msgstr "&Controlando {name}"
+
+#. Menus
+msgid "Send play, volume and the rest to it"
+msgstr "Enviar a ele a reprodução, o volume e o resto"
+
+#. Menus
+msgid "Control the &next player"
+msgstr "Controlar o pró&ximo reprodutor"
+
+#. Menus
+msgid "&Join another player…"
+msgstr "&Juntar a outro reprodutor…"
+
+#. Menus
+msgid "Play the same as another player, together with it"
+msgstr "Tocar o mesmo que outro reprodutor, junto com ele"
+
+#. Menus
+msgid "&Leave the group"
+msgstr "Deix&ar o grupo"
+
+#. Menus
+msgid "&Leave {leader}"
+msgstr "Deix&ar {leader}"
+
+#. Menus
+msgid "Stop playing together. The others go on"
+msgstr "Parar de tocar junto. Os outros continuam"
+
+#. Menus
+msgid "&Players in the group…"
+msgstr "Reprodutores no &grupo…"
+
+#. Menus
+msgid "Players in the &group…"
+msgstr "Reprodutores no &grupo…"
+
+#. Menus
+msgid "Choose which players play together"
+msgstr "Escolher os reprodutores que tocam juntos"
+
+#. Menus
+msgid "&Move the music to another player…"
+msgstr "Mover a &música para outro reprodutor…"
+
+#. Menus
+msgid "Mo&ve the music to another player…"
+msgstr "Mover a &música para outro reprodutor…"
+
+#. Menus
+msgid "Go on playing somewhere else"
+msgstr "Continuar tocando em outro lugar"
+
+#. Menus
+msgid "&Bring the music here…"
+msgstr "&Trazer a música para cá…"
+
+#. Menus
+msgid "Go on playing here what another player plays"
+msgstr "Continuar aqui o que outro reprodutor está tocando"
+
+#. Menus
+msgid "&Sleep timer…"
+msgstr "Tempori&zador para dormir…"
+
+#. Menus
+msgid "Sleep &timer…"
+msgstr "Tempori&zador para dormir…"
+
+#. Menus
+msgid "Stop after some time"
+msgstr "Parar depois de algum tempo"
+
+#. Menus
+msgid "Turn &on or off"
+msgstr "&Ligar ou desligar"
+
+#. Menus
+msgid "Turn &on"
+msgstr "&Ligar"
+
+#. Menus
+msgid "Turn &off"
+msgstr "Des&ligar"
+
+#. Menus
+msgid "S&tart"
+msgstr "&Início"
+
+#. Menus
+msgid "Music to go on with, your library, and recommendations"
+msgstr "Música para continuar ouvindo, sua biblioteca e recomendações"
+
+#. Menus
+msgid "&Music"
+msgstr "&Música"
+
+#. Menus
+msgid "Player &controls…"
+msgstr "&Controles do reprodutor…"
+
+#. Menus
+msgid "Position, volume, shuffle and repeat"
+msgstr "Posição, volume, ordem aleatória e repetição"
+
+#. Menus
+msgid "&Search"
+msgstr "&Pesquisar"
+
+#. Menus
+msgid "&Back"
+msgstr "&Voltar"
+
+#. Menus
+msgid "Back to where you were. Backspace in the list"
+msgstr "Voltar para onde você estava. Backspace na lista"
+
+#. Menus
+msgid "&Filter the list…"
+msgstr "&Filtrar a lista…"
+
+#. Menus
+msgid "Show only the rows with some text"
+msgstr "Mostrar só as linhas com um certo texto"
+
+#. Menus
+msgid "S&ort by…"
+msgstr "&Ordenar por…"
+
+#. Menus
+msgid "The order of the list"
+msgstr "A ordem da lista"
+
+#. Menus
+msgid "&Hide played episodes"
+msgstr "Ocul&tar os episódios ouvidos"
+
+#. Menus
+msgid "In podcasts"
+msgstr "Nos podcasts"
+
+#. Menus
+msgid "&Refresh"
+msgstr "At&ualizar"
+
+#. Menus
+msgid "Move to the next &area"
+msgstr "Ir para a próxima ár&ea"
+
+#. Menus
+msgid "The list, and what's playing"
+msgstr "A lista e o que está tocando"
+
+#. Menus
+msgid "Open the &log folder"
+msgstr "Abrir a pasta de &registros"
+
+#. Menus
+msgid "&About Monsun"
+msgstr "&Sobre o Monsun"
+
+#. Menus
+msgid "&Show Monsun"
+msgstr "&Mostrar o Monsun"
+
+#. Menus
+msgid "Show Monsun"
+msgstr "Mostrar o Monsun"
+
+#. Menus
+msgid "Quit Monsun"
+msgstr "Sair do Monsun"
+
+#. Context menus
+msgid "&Open"
+msgstr "Abr&ir"
+
+#. Context menus
+msgid "Remove from &favorites"
+msgstr "Remover dos fa&voritos"
+
+#. Context menus
+msgid "Add to &favorites"
+msgstr "Adicionar aos fa&voritos"
+
+#. Context menus
+msgid "Add to the &library"
+msgstr "Adicionar à &biblioteca"
+
+#. Context menus
+msgid "&Delete the playlist…"
+msgstr "&Excluir a playlist…"
+
+#. Context menus
+msgid "Remove from the &library…"
+msgstr "Remover da &biblioteca…"
+
+#. Context menus
+msgid "Rena&me…"
+msgstr "Reno&mear…"
+
+#. Context menus
+msgid "Mark as unpla&yed"
+msgstr "Marcar como não &ouvido"
+
+#. Context menus
+msgid "Mark as pla&yed"
+msgstr "Marcar como &ouvido"
+
+#. Context menus
+msgid "Re&move from this playlist"
+msgstr "Re&tirar desta playlist"
+
+#. Context menus
+msgid "Move &up"
+msgstr "Mover para &cima"
+
+#. Context menus
+msgid "Move do&wn"
+msgstr "Mover para bai&xo"
+
+#. Context menus
+msgid "Move &down"
+msgstr "Mover para bai&xo"
+
+#. Context menus
+msgid "&Similar tracks"
+msgstr "Faixas semel&hantes"
+
+#. Context menus
+msgid "Un&mute"
+msgstr "Reativar o s&om"
+
+#. Context menus
+msgid "&Mute"
+msgstr "S&ilenciar"
+
+#. Context menus
+msgid "&Play from here"
+msgstr "&Reproduzir a partir daqui"
+
+#. Context menus
+msgid "&Remove from the queue"
+msgstr "Re&tirar da fila"
+
+#. The start screen and lists
+msgid "Start"
+msgstr "Início"
+
+#. The start screen and lists
+msgid "Continue listening"
+msgstr "Continuar ouvindo"
+
+#. The start screen and lists
+msgid "Your library"
+msgstr "Sua biblioteca"
+
+#. The start screen and lists
+msgid "Discover"
+msgstr "Descobrir"
+
+#. The start screen and lists
+msgid "{row}, from {from}"
+msgstr "{row}, de {from}"
+
+#. The start screen and lists
+msgid "Artists"
+msgstr "Artistas"
+
+#. The start screen and lists
+msgid "Albums"
+msgstr "Álbuns"
+
+#. The start screen and lists
+msgid "Tracks"
+msgstr "Faixas"
+
+#. The start screen and lists
+msgid "Playlists"
+msgstr "Playlists"
+
+#. The start screen and lists
+msgid "Radio stations"
+msgstr "Estações de rádio"
+
+#. The start screen and lists
+msgid "Podcasts"
+msgstr "Podcasts"
+
+#. The start screen and lists
+msgid "Audiobooks"
+msgstr "Audiolivros"
+
+#. The start screen and lists
+msgid "Genres"
+msgstr "Gêneros"
+
+#. The start screen and lists
+msgid "Favorites"
+msgstr "Favoritos"
+
+#. The start screen and lists
+msgid "Browse music providers"
+msgstr "Explorar os serviços de música"
+
+#. The start screen and lists
+msgid "Favorite tracks"
+msgstr "Faixas favoritas"
+
+#. The start screen and lists
+msgid "Favorite artists"
+msgstr "Artistas favoritos"
+
+#. The start screen and lists
+msgid "Favorite albums"
+msgstr "Álbuns favoritos"
+
+#. The start screen and lists
+msgid "Favorite playlists"
+msgstr "Playlists favoritas"
+
+#. The start screen and lists
+msgid "Favorite radio stations"
+msgstr "Estações de rádio favoritas"
+
+#. The start screen and lists
+msgid "Favorite podcasts"
+msgstr "Podcasts favoritos"
+
+#. The start screen and lists
+msgid "Favorite audiobooks"
+msgstr "Audiolivros favoritos"
+
+#. The start screen and lists
+msgid "All recently played"
+msgstr "Tudo o que você ouviu recentemente"
+
+#. The start screen and lists
+msgid "All in progress"
+msgstr "Tudo o que está em andamento"
+
+#. The start screen and lists
+msgid "All recommendations"
+msgstr "Todas as recomendações"
+
+#. The start screen and lists
+msgid "Top tracks"
+msgstr "Faixas mais populares"
+
+#. The start screen and lists
+msgid "All tracks"
+msgstr "Todas as faixas"
+
+#. The start screen and lists
+msgid "Similar artists"
+msgstr "Artistas semelhantes"
+
+#. The start screen and lists
+msgid "Everything"
+msgstr "Tudo"
+
+#. The start screen and lists
+msgid "&Search for:"
+msgstr "&Pesquisar:"
+
+#. The start screen and lists
+msgid "&Kind:"
+msgstr "&Tipo:"
+
+#. The start screen and lists
+msgid "&Filter:"
+msgstr "Filtr&o:"
+
+#. The start screen and lists
+msgid "{title} with \"{filter}\""
+msgstr "{title} com \"{filter}\""
+
+#. The start screen and lists
+msgid "Results for {text}"
+msgstr "Resultados para {text}"
+
+#. The start screen and lists
+msgid "Similar to {name}"
+msgstr "Semelhantes a {name}"
+
+#. The start screen and lists
+msgid "Loading {title}…"
+msgstr "Carregando {title}…"
+
+#. The start screen and lists
+msgid "Loading…"
+msgstr "Carregando…"
+
+#. The start screen and lists
+msgid "Cannot open {title}: {e}"
+msgstr "Não foi possível abrir {title}: {e}"
+
+#. The start screen and lists
+msgid "{title}: nothing here"
+msgstr "{title}: nada aqui"
+
+#. The start screen and lists
+msgid "{title}: {n} item"
+msgid_plural "{title}: {n} items"
+msgstr[0] "{title}: {n} item"
+msgstr[1] "{title}: {n} itens"
+
+#. The start screen and lists
+msgid "{title}: {n} or more items"
+msgstr "{title}: {n} ou mais itens"
+
+#. The start screen and lists
+msgid "This list can't be filtered"
+msgstr "Esta lista não pode ser filtrada"
+
+#. The start screen and lists
+msgid "This list can't be sorted"
+msgstr "Esta lista não pode ser ordenada"
+
+#. The start screen and lists
+msgid "Played episodes are hidden"
+msgstr "Os episódios ouvidos estão ocultos"
+
+#. The start screen and lists
+msgid "Played episodes are shown"
+msgstr "Os episódios ouvidos estão visíveis"
+
+#. The start screen and lists
+msgid "This is the start"
+msgstr "Você já está no início"
+
+#. The start screen and lists
+msgid "Sort {title}"
+msgstr "Ordenar {title}"
+
+#. The start screen and lists
+msgid "Sort &by:"
+msgstr "Ordenar &por:"
+
+#. The start screen and lists
+msgid "&Sort"
+msgstr "&Ordenar"
+
+#. Orders
+msgid "Original order"
+msgstr "Ordem original"
+
+#. Orders
+msgid "Name"
+msgstr "Nome"
+
+#. Orders
+msgid "Name, Z to A"
+msgstr "Nome, de Z a A"
+
+#. Orders
+msgid "Artist"
+msgstr "Artista"
+
+#. Orders
+msgid "Album"
+msgstr "Álbum"
+
+#. Orders
+msgid "Newest first"
+msgstr "Mais novos primeiro"
+
+#. Orders
+msgid "Oldest first"
+msgstr "Mais antigos primeiro"
+
+#. Orders
+msgid "Recently added first"
+msgstr "Adicionados recentemente primeiro"
+
+#. Orders
+msgid "Recently made favorite first"
+msgstr "Favoritos mais recentes primeiro"
+
+#. Orders
+msgid "Recently played first"
+msgstr "Ouvidos recentemente primeiro"
+
+#. Orders
+msgid "Most played first"
+msgstr "Mais ouvidos primeiro"
+
+#. Orders
+msgid "Shortest first"
+msgstr "Mais curtos primeiro"
+
+#. Orders
+msgid "Longest first"
+msgstr "Mais longos primeiro"
+
+#. Orders
+msgid "in their original order"
+msgstr "na ordem original"
+
+#. Orders
+msgid "by name"
+msgstr "por nome"
+
+#. Orders
+msgid "by name, Z to A"
+msgstr "por nome, de Z a A"
+
+#. Orders
+msgid "by artist"
+msgstr "por artista"
+
+#. Orders
+msgid "by album"
+msgstr "por álbum"
+
+#. Orders
+msgid "newest first"
+msgstr "mais novos primeiro"
+
+#. Orders
+msgid "oldest first"
+msgstr "mais antigos primeiro"
+
+#. Orders
+msgid "recently added first"
+msgstr "adicionados recentemente primeiro"
+
+#. Orders
+msgid "recently made favorite first"
+msgstr "favoritos mais recentes primeiro"
+
+#. Orders
+msgid "recently played first"
+msgstr "ouvidos recentemente primeiro"
+
+#. Orders
+msgid "most played first"
+msgstr "mais ouvidos primeiro"
+
+#. Orders
+msgid "shortest first"
+msgstr "mais curtos primeiro"
+
+#. Orders
+msgid "longest first"
+msgstr "mais longos primeiro"
+
+#. Rows
+msgid "Kind, where they are mixed"
+msgstr "Tipo, onde estão misturados"
+
+#. Rows
+msgid "Track number"
+msgstr "Número da faixa"
+
+#. Rows
+msgid "Year"
+msgstr "Ano"
+
+#. Rows
+msgid "Length"
+msgstr "Duração"
+
+#. Rows
+msgid "Source"
+msgstr "Origem"
+
+#. Rows
+msgid "Sound quality"
+msgstr "Qualidade do som"
+
+#. Rows
+msgid "How much was played"
+msgstr "Quanto já foi ouvido"
+
+#. Rows
+msgid "Favorite"
+msgstr "Favorito"
+
+#. Rows
+msgid "In the library"
+msgstr "Na biblioteca"
+
+#. Rows
+msgid "artist"
+msgstr "artista"
+
+#. Rows
+msgid "album"
+msgstr "álbum"
+
+#. Rows
+msgid "track"
+msgstr "faixa"
+
+#. Rows
+msgid "playlist"
+msgstr "playlist"
+
+#. Rows
+msgid "radio station"
+msgstr "estação de rádio"
+
+#. Rows
+msgid "audiobook"
+msgstr "audiolivro"
+
+#. Rows
+msgid "podcast"
+msgstr "podcast"
+
+#. Rows
+msgid "episode"
+msgstr "episódio"
+
+#. Rows
+msgid "genre"
+msgstr "gênero"
+
+#. Rows
+msgid "folder"
+msgstr "pasta"
+
+#. Rows
+msgid "sound"
+msgstr "som"
+
+#. Rows
+msgid "item"
+msgstr "item"
+
+#. Rows
+msgid " and "
+msgstr " e "
+
+#. Rows
+msgid "unavailable"
+msgstr "indisponível"
+
+#. Rows
+msgid "played"
+msgstr "já ouvido"
+
+#. Rows
+msgid "played up to {time}"
+msgstr "ouvido até {time}"
+
+#. Rows
+msgid "favorite"
+msgstr "nos favoritos"
+
+#. Rows
+msgid "in the library"
+msgstr "na biblioteca"
+
+#. Rows
+msgid "disc {disc} track {track}"
+msgstr "disco {disc}, faixa {track}"
+
+#. Rows
+msgid "track {track}"
+msgstr "faixa {track}"
+
+#. Rows
+msgid "{h} hr"
+msgstr "{h} h"
+
+#. Rows
+msgid "{m} min"
+msgstr "{m} min"
+
+#. Rows
+msgid "{s} sec"
+msgstr "{s} s"
+
+#. Rows
+msgid "{title} by {artist}"
+msgstr "{title}, de {artist}"
+
+#. Rows
+msgid "playing"
+msgstr "tocando"
+
+#. Rows
+msgid "paused"
+msgstr "em pausa"
+
+#. Rows
+msgid "stopped"
+msgstr "parado"
+
+#. The window and the connection
+msgid "Not signed in"
+msgstr "Você não entrou na conta"
+
+#. The window and the connection
+msgid "Not connected"
+msgstr "Sem conexão"
+
+#. The window and the connection
+msgid "Connecting…"
+msgstr "Conectando…"
+
+#. The window and the connection
+msgid "Connected to {server_name}"
+msgstr "Conectado a {server_name}"
+
+#. The window and the connection
+msgid "Cannot read the players: {e}"
+msgstr "Não foi possível ler os reprodutores: {e}"
+
+#. The window and the connection
+msgid "Connection lost. Trying again."
+msgstr "Conexão perdida. Tentando de novo."
+
+#. The window and the connection
+msgid "{reason}. Trying again."
+msgstr "{reason}. Tentando de novo."
+
+#. The window and the connection
+msgid "The sign-in has expired. Sign in again from the File menu."
+msgstr "A sessão expirou. Entre de novo pelo menu Arquivo."
+
+#. The window and the connection
+msgid "The sign-in has expired. Open Monsun to sign in again."
+msgstr "A sessão expirou. Abra o Monsun para entrar de novo."
+
+#. The window and the connection
+msgid "You are signed in, but will have to sign in again next time: {e}"
+msgstr "Você entrou, mas terá de entrar de novo da próxima vez: {e}"
+
+#. The window and the connection
+msgid "Sign out of Music Assistant? This computer stops being a player until you sign in again."
+msgstr ""
+"Sair do Music Assistant? Este computador deixa de ser um reprodutor até você entrar de novo."
+
+#. The window and the connection
+msgid "Sign out"
+msgstr "Sair da conta"
+
+#. The window and the connection
+msgid "Signed out"
+msgstr "Você saiu da conta"
+
+#. The window and the connection
+msgid "Queue"
+msgstr "Fila"
+
+#. The window and the connection
+msgid "Players"
+msgstr "Reprodutores"
+
+#. The window and the connection
+msgid "Queue:"
+msgstr "Fila:"
+
+#. The window and the connection
+msgid "Players:"
+msgstr "Reprodutores:"
+
+#. The window and the connection
+msgid "It didn't work"
+msgstr "Não funcionou"
+
+#. The window and the connection
+msgid "It didn't work: {e}"
+msgstr "Não funcionou: {e}"
+
+#. The window and the connection
+msgid "No sound on this computer: {reason}"
+msgstr "Sem som neste computador: {reason}"
+
+#. The window and the connection
+msgid "This computer is not a player"
+msgstr "Este computador não é um reprodutor"
+
+#. The window and the connection
+msgid "This computer: connecting…"
+msgstr "Este computador: conectando…"
+
+#. The window and the connection
+msgid "This computer: ready to play"
+msgstr "Este computador: pronto para tocar"
+
+#. The window and the connection
+msgid "This computer: {what}"
+msgstr "Este computador: {what}"
+
+#. The window and the connection
+msgid "This computer: no sound, {reason}"
+msgstr "Este computador: sem som, {reason}"
+
+#. The window and the connection
+msgid ""
+"Another program already uses these keys, so they won't work here:\n"
+"{keys}"
+msgstr ""
+"Outro programa já usa estas teclas, por isso elas não funcionam aqui:\n"
+"{keys}"
+
+#. The window and the connection
+msgid "Global hotkeys"
+msgstr "Atalhos globais"
+
+#. The window and the connection
+msgid "Monsun is not connected"
+msgstr "O Monsun não está conectado"
+
+#. The window and the connection
+msgid "This computer is not a player now"
+msgstr "Este computador não é um reprodutor neste momento"
+
+#. The window and the connection
+msgid "No player"
+msgstr "Nenhum reprodutor"
+
+#. The window and the connection
+msgid "No players"
+msgstr "Nenhum reprodutor"
+
+#. The window and the connection
+msgid "Nothing"
+msgstr "Nada"
+
+#. Playing
+msgid "{what}, playing on {player}"
+msgstr "{what}, tocando em {player}"
+
+#. Playing
+msgid "{what}, paused on {player}"
+msgstr "{what}, em pausa em {player}"
+
+#. Playing
+msgid "{what}, stopped on {player}"
+msgstr "{what}, parado em {player}"
+
+#. Playing
+msgid "Nothing playing on {player}"
+msgstr "Nada tocando em {player}"
+
+#. Playing
+msgid "{what}, from {album}"
+msgstr "{what}, do álbum {album}"
+
+#. Playing
+msgid "muted"
+msgstr "sem som"
+
+#. Playing
+msgid "volume {volume}%"
+msgstr "volume {volume}%"
+
+#. Playing
+msgid "playing {what}"
+msgstr "tocando {what}"
+
+#. Playing
+msgid "paused {what}"
+msgstr "em pausa, {what}"
+
+#. Playing
+msgid "joined to {leader}"
+msgstr "junto a {leader}"
+
+#. Playing
+msgid "grouped with {others}"
+msgstr "em grupo com {others}"
+
+#. Playing
+msgid "this computer"
+msgstr "este computador"
+
+#. Playing
+msgid "controlled now"
+msgstr "controlado agora"
+
+#. Playing
+msgid "off"
+msgstr "desligado"
+
+#. Playing
+msgid "Opens the player's controls"
+msgstr "Abre os controles do reprodutor"
+
+#. Playing
+msgid "Player controls"
+msgstr "Controles do reprodutor"
+
+#. Playing
+msgid "Pla&yer:"
+msgstr "Repro&dutor:"
+
+#. Playing
+msgid "&Now playing:"
+msgstr "&Tocando agora:"
+
+#. Playing
+msgid "Pre&vious"
+msgstr "A&nterior"
+
+#. Playing
+msgid "Ne&xt"
+msgstr "Pró&ximo"
+
+#. Playing
+msgid "&Pause"
+msgstr "Pa&usar"
+
+#. Playing
+msgid "Position"
+msgstr "Posição"
+
+#. Playing
+msgid "Volume"
+msgstr "Volume"
+
+#. Playing
+msgid "sec"
+msgstr "s"
+
+#. Playing
+msgid "S&huffle"
+msgstr "&Ordem aleatória"
+
+#. Playing
+msgid "&Repeat:"
+msgstr "R&epetir:"
+
+#. Playing
+msgid "Off"
+msgstr "Não"
+
+#. Playing
+msgid "This track"
+msgstr "Esta faixa"
+
+#. Playing
+msgid "Whole queue"
+msgstr "Toda a fila"
+
+#. Playing
+msgid "&Close"
+msgstr "&Fechar"
+
+#. Playing
+msgid "Cannot move in the track"
+msgstr "Não foi possível avançar ou retroceder na faixa"
+
+#. Playing and changing music
+msgid "No player to play it on"
+msgstr "Não há nenhum reprodutor onde tocar"
+
+#. Playing and changing music
+msgid "Cannot play it"
+msgstr "Não foi possível reproduzir"
+
+#. Playing and changing music
+msgid "{name} plays next"
+msgstr "{name} toca a seguir"
+
+#. Playing and changing music
+msgid "{name} added to the queue"
+msgstr "{name}: na fila"
+
+#. Playing and changing music
+msgid "Playing {name} on {player}"
+msgstr "Reproduzindo {name} em {player}"
+
+#. Playing and changing music
+msgid "It can't be played"
+msgstr "Não pode ser reproduzido"
+
+#. Playing and changing music
+msgid "Choose something to play first"
+msgstr "Escolha primeiro algo para reproduzir"
+
+#. Playing and changing music
+msgid "Choose an item first"
+msgstr "Escolha primeiro um item"
+
+#. Playing and changing music
+msgid "Choose a track first"
+msgstr "Escolha primeiro uma faixa"
+
+#. Playing and changing music
+msgid "Added to favorites"
+msgstr "Nos favoritos"
+
+#. Playing and changing music
+msgid "Removed from favorites"
+msgstr "Fora dos favoritos"
+
+#. Playing and changing music
+msgid "Cannot read what's playing: {e}"
+msgstr "Não foi possível saber o que está tocando: {e}"
+
+#. Playing and changing music
+msgid "Nothing playing"
+msgstr "Nada tocando"
+
+#. Playing and changing music
+msgid "Cannot find {song} in your music services"
+msgstr "Não foi possível encontrar {song} nos seus serviços de música"
+
+#. Playing and changing music
+msgid "The station doesn't say which song is playing"
+msgstr "A estação não diz qual música está tocando"
+
+#. Playing and changing music
+msgid "Already a favorite: {name}"
+msgstr "Já está nos favoritos: {name}"
+
+#. Playing and changing music
+msgid "Added to favorites: {name}"
+msgstr "Nos favoritos: {name}"
+
+#. Playing and changing music
+msgid "Cannot add it to favorites: {e}"
+msgstr "Não foi possível adicionar aos favoritos: {e}"
+
+#. Playing and changing music
+msgid "Added to the library"
+msgstr "Na biblioteca"
+
+#. Playing and changing music
+msgid "Delete the playlist \"{name}\"? This can't be undone."
+msgstr "Excluir a playlist \"{name}\"? Isso não pode ser desfeito."
+
+#. Playing and changing music
+msgid "Remove \"{name}\" from your library?"
+msgstr "Remover \"{name}\" da sua biblioteca?"
+
+#. Playing and changing music
+msgid "Deleted"
+msgstr "Excluída"
+
+#. Playing and changing music
+msgid "Removed from the library"
+msgstr "Fora da biblioteca"
+
+#. Playing and changing music
+msgid "Only tracks can be added to playlists"
+msgstr "Só é possível adicionar faixas às playlists"
+
+#. Playing and changing music
+msgid "Cannot read your playlists: {e}"
+msgstr "Não foi possível ler suas playlists: {e}"
+
+#. Playing and changing music
+msgid "New playlist…"
+msgstr "Nova playlist…"
+
+#. Playing and changing music
+msgid "New playlist"
+msgstr "Nova playlist"
+
+#. Playing and changing music
+msgid "Add {name} to a playlist"
+msgstr "Adicionar {name} a uma playlist"
+
+#. Playing and changing music
+msgid "&Playlist:"
+msgstr "&Playlist:"
+
+#. Playing and changing music
+msgid "&Add"
+msgstr "&Adicionar"
+
+#. Playing and changing music
+msgid "Added to the playlist"
+msgstr "Na playlist"
+
+#. Playing and changing music
+msgid "Playlist name:"
+msgstr "Nome da playlist:"
+
+#. Playing and changing music
+msgid "Cannot make the playlist"
+msgstr "Não foi possível criar a playlist"
+
+#. Playing and changing music
+msgid "Cannot make the playlist: {e}"
+msgstr "Não foi possível criar a playlist: {e}"
+
+#. Playing and changing music
+msgid "Open one of your playlists and choose a track first"
+msgstr "Abra primeiro uma das suas playlists e escolha uma faixa"
+
+#. Playing and changing music
+msgid "The last move isn't done yet"
+msgstr "A última mudança ainda não terminou"
+
+#. Playing and changing music
+msgid "Its place in the playlist is not known"
+msgstr "Não se sabe o lugar dela na playlist"
+
+#. Playing and changing music
+msgid "Remove \"{name}\" from \"{playlist}\"?"
+msgstr "Retirar \"{name}\" de \"{playlist}\"?"
+
+#. Playing and changing music
+msgid "Removed from the playlist"
+msgstr "Fora da playlist"
+
+#. Playing and changing music
+msgid "Tracks can only be moved in the playlist's own order, with no filter"
+msgstr "Só é possível mover faixas na ordem original da playlist, sem filtro"
+
+#. Playing and changing music
+msgid "Tracks can only be moved in your own playlists"
+msgstr "Só é possível mover faixas nas suas próprias playlists"
+
+#. Playing and changing music
+msgid "Cannot move further"
+msgstr "Não dá para mover mais"
+
+#. Playing and changing music
+msgid "Moved to {place}"
+msgstr "Agora na posição {place}"
+
+#. Playing and changing music
+msgid "Cannot move it: {e}"
+msgstr "Não foi possível mover: {e}"
+
+#. Playing and changing music
+msgid "Only playlists made in Music Assistant can be renamed"
+msgstr "Só é possível renomear playlists feitas no Music Assistant"
+
+#. Playing and changing music
+msgid "Rename the playlist"
+msgstr "Renomear a playlist"
+
+#. Playing and changing music
+msgid "Renamed"
+msgstr "Renomeada"
+
+#. Playing and changing music
+msgid "The playlist is not there any more"
+msgstr "A playlist não existe mais"
+
+#. Playing and changing music
+msgid "Cannot rename it: {e}"
+msgstr "Não foi possível renomear: {e}"
+
+#. Playing and changing music
+msgid "Only podcast episodes and audiobooks can be marked as played"
+msgstr "Só é possível marcar como ouvidos episódios de podcasts e audiolivros"
+
+#. Playing and changing music
+msgid "Marked as unplayed"
+msgstr "Marcado como não ouvido"
+
+#. Playing and changing music
+msgid "Marked as played"
+msgstr "Marcado como ouvido"
+
+#. Playing and changing music
+msgid "It has no artist"
+msgstr "Não tem artista"
+
+#. Playing and changing music
+msgid "It has no album"
+msgstr "Não tem álbum"
+
+#. Players
+msgid "Controlling {name}"
+msgstr "Controlando {name}"
+
+#. Players
+msgid "Cannot change the volume"
+msgstr "Não foi possível mudar o volume"
+
+#. Players
+msgid "{name} has no volume control"
+msgstr "{name} não tem controle de volume"
+
+#. Players
+msgid "Cannot mute"
+msgstr "Não foi possível silenciar"
+
+#. Players
+msgid "Muted"
+msgstr "Sem som"
+
+#. Players
+msgid "Unmuted"
+msgstr "Com som"
+
+#. Players
+msgid "There is no other player that {name} can join."
+msgstr "Não há outro reprodutor ao qual {name} possa se juntar."
+
+#. Players
+msgid "Join {name} to another player"
+msgstr "Juntar {name} a outro reprodutor"
+
+#. Players
+msgid "&Play together with:"
+msgstr "Tocar &com:"
+
+#. Players
+msgid "&Join"
+msgstr "&Juntar"
+
+#. Players
+msgid "Cannot join it"
+msgstr "Não foi possível juntar"
+
+#. Players
+msgid "{name} joined {leader}"
+msgstr "{name} se juntou a {leader}"
+
+#. Players
+msgid "{name} is not in a group"
+msgstr "{name} não está em um grupo"
+
+#. Players
+msgid "{name} left the group"
+msgstr "{name} deixou o grupo"
+
+#. Players
+msgid "Cannot leave the group"
+msgstr "Não foi possível deixar o grupo"
+
+#. Players
+msgid "There are no players that can play together with {name}."
+msgstr "Não há reprodutores que possam tocar junto com {name}."
+
+#. Players
+msgid "Play together with {name}"
+msgstr "Tocar junto com {name}"
+
+#. Players
+msgid "Cannot group them"
+msgstr "Não foi possível agrupar"
+
+#. Players
+msgid "Group changed"
+msgstr "Grupo alterado"
+
+#. Players
+msgid "Nothing to move"
+msgstr "Nada para mover"
+
+#. Players
+msgid "There is no other player"
+msgstr "Não há outro reprodutor"
+
+#. Players
+msgid "Move the music"
+msgstr "Mover a música"
+
+#. Players
+msgid "Move it &to:"
+msgstr "Mover &para:"
+
+#. Players
+msgid "&Move"
+msgstr "&Mover"
+
+#. Players
+msgid "No other player has music to bring here"
+msgstr "Nenhum outro reprodutor tem música para trazer para cá"
+
+#. Players
+msgid "Bring the music to {name}"
+msgstr "Trazer a música para {name}"
+
+#. Players
+msgid "Bring it &from:"
+msgstr "Trazer &de:"
+
+#. Players
+msgid "&Bring"
+msgstr "&Trazer"
+
+#. Players
+msgid "Cannot move the music"
+msgstr "Não foi possível mover a música"
+
+#. Players
+msgid "Moved to {name}"
+msgstr "Música agora em {name}"
+
+#. Players
+msgid "Minutes until the music stops (0 for never):"
+msgstr "Minutos até a música parar (0 para nunca):"
+
+#. Players
+msgid "Sleep timer"
+msgstr "Temporizador para dormir"
+
+#. Players
+msgid "Cannot stop the timer"
+msgstr "Não foi possível parar o temporizador"
+
+#. Players
+msgid "No sleep timer"
+msgstr "Sem temporizador"
+
+#. Players
+msgid "Cannot set the timer"
+msgstr "Não foi possível definir o temporizador"
+
+#. Players
+msgid "{name} stops in {n} minute"
+msgid_plural "{name} stops in {n} minutes"
+msgstr[0] "{name} para em {n} minuto"
+msgstr[1] "{name} para em {n} minutos"
+
+#. Queue
+msgid "Now playing: {label}"
+msgstr "Tocando agora: {label}"
+
+#. Queue
+msgid "The selected player has no queue"
+msgstr "O reprodutor selecionado não tem fila"
+
+#. Queue
+msgid "Cannot move it"
+msgstr "Não foi possível mover"
+
+#. Queue
+msgid "Cannot remove it"
+msgstr "Não foi possível retirar"
+
+#. Queue
+msgid "Take everything out of the queue and stop?"
+msgstr "Retirar tudo da fila e parar?"
+
+#. Queue
+msgid "Clear the queue"
+msgstr "Esvaziar a fila"
+
+#. Queue
+msgid "Cannot clear the queue"
+msgstr "Não foi possível esvaziar a fila"
+
+#. Queue
+msgid "Only podcasts and audiobooks can play faster or slower"
+msgstr "Só podcasts e audiolivros podem tocar mais rápido ou mais devagar"
+
+#. Queue
+msgid "Normal"
+msgstr "Normal"
+
+#. Queue
+msgid "{speed} times"
+msgstr "{speed} vezes"
+
+#. Queue
+msgid "Speed"
+msgstr "Velocidade"
+
+#. Queue
+msgid "&Speed:"
+msgstr "&Velocidade:"
+
+#. Queue
+msgid "&OK"
+msgstr "&OK"
+
+#. Queue
+msgid "Cannot change the speed"
+msgstr "Não foi possível mudar a velocidade"
+
+#. Queue
+msgid "Speed: {speed}"
+msgstr "Velocidade: {speed}"
+
+#. Queue
+msgid "Save the queue as a playlist"
+msgstr "Salvar a fila como playlist"
+
+#. Queue
+msgid "Cannot save the playlist"
+msgstr "Não foi possível salvar a playlist"
+
+#. Queue
+msgid "Cannot shuffle"
+msgstr "Não foi possível mudar para ordem aleatória"
+
+#. Queue
+msgid "Shuffle on"
+msgstr "Ordem aleatória ligada"
+
+#. Queue
+msgid "Shuffle off"
+msgstr "Ordem aleatória desligada"
+
+#. Queue
+msgid "Cannot change it"
+msgstr "Não foi possível mudar"
+
+#. Queue
+msgid "Cannot change repeat"
+msgstr "Não foi possível mudar a repetição"
+
+#. Hotkeys
+msgid "Play or pause"
+msgstr "Reproduzir ou pausar"
+
+#. Hotkeys
+msgid "Stop"
+msgstr "Parar"
+
+#. Hotkeys
+msgid "Previous track"
+msgstr "Faixa anterior"
+
+#. Hotkeys
+msgid "Next track"
+msgstr "Próxima faixa"
+
+#. Hotkeys
+msgid "Volume up"
+msgstr "Aumentar o volume"
+
+#. Hotkeys
+msgid "Volume down"
+msgstr "Diminuir o volume"
+
+#. Hotkeys
+msgid "Mute or unmute"
+msgstr "Silenciar ou reativar o som"
+
+#. Hotkeys
+msgid "Say what's playing"
+msgstr "Dizer o que está tocando"
+
+#. Hotkeys
+msgid "Add what's playing to favorites"
+msgstr "Adicionar o que está tocando aos favoritos"
+
+#. Hotkeys
+msgid "Show or hide Monsun"
+msgstr "Mostrar ou ocultar o Monsun"
+
+#. Hotkeys
+msgid "Control the next player"
+msgstr "Controlar o próximo reprodutor"
+
+#. Hotkeys
+msgid "Selected player"
+msgstr "Reprodutor selecionado"
+
+#. Preferences
+msgid "Keep &running in the notification area when the window is closed or minimized"
+msgstr "Continuar na área de &notificação quando a janela é fechada ou minimizada"
+
+#. Preferences
+msgid "Keep &running in the menu bar when the window is closed or minimized"
+msgstr "Continuar &na barra de menus quando a janela é fechada ou minimizada"
+
+#. Preferences
+msgid "Use &global hotkeys, which control the music from any program"
+msgstr "Usar atalhos &globais, que controlam a música a partir de qualquer programa"
+
+#. Preferences
+msgid "&Start Monsun when I sign in to Windows"
+msgstr "&Iniciar o Monsun quando entro no Windows"
+
+#. Preferences
+msgid "&Start Monsun when I log in"
+msgstr "&Iniciar o Monsun quando faço login"
+
+#. Preferences
+msgid "Use this &computer as a player"
+msgstr "Usar este &computador como reprodutor"
+
+#. Preferences
+msgid "Player &name:"
+msgstr "N&ome do reprodutor:"
+
+#. Preferences
+msgid "Windows' default device"
+msgstr "O dispositivo padrão do Windows"
+
+#. Preferences
+msgid "The system's default device"
+msgstr "O dispositivo padrão do sistema"
+
+#. Preferences
+msgid "The device chosen before, not connected"
+msgstr "O dispositivo escolhido antes, que não está conectado"
+
+#. Preferences
+msgid "Sound &output:"
+msgstr "Saída de &som:"
+
+#. Preferences
+msgid "Details after the &name:"
+msgstr "Detalhes depois do &nome:"
+
+#. Preferences
+msgid "Details after the name"
+msgstr "Detalhes depois do nome"
+
+#. Preferences
+msgid "&Show or hide"
+msgstr "&Mostrar ou ocultar"
+
+#. Preferences
+msgid "&Reset"
+msgstr "&Redefinir"
+
+#. Preferences
+msgid "Reset"
+msgstr "Redefinido"
+
+#. Preferences
+msgid "shown"
+msgstr "visível"
+
+#. Preferences
+msgid "hidden"
+msgstr "oculto"
+
+#. Preferences
+msgid "Shown"
+msgstr "Visível"
+
+#. Preferences
+msgid "Hidden"
+msgstr "Oculto"
+
+#. Preferences
+msgid "Welcome to Monsun"
+msgstr "Boas-vindas ao Monsun"
+
+#. Preferences
+msgid "&Finish"
+msgstr "Conc&luir"
+
+#. Preferences
+msgid "OK"
+msgstr "OK"
+
+#. Preferences
+msgid "Preferences"
+msgstr "Preferências"
+
+#. Preferences
+msgid "General"
+msgstr "Geral"
+
+#. Preferences
+msgid "Say each new &track on the selected player"
+msgstr "&Dizer cada nova faixa no reprodutor selecionado"
+
+#. Preferences
+msgid "&Volume change for each key press, in percent:"
+msgstr "Mudança de &volume a cada toque de tecla, em porcentagem:"
+
+#. Preferences
+msgid "S&kip back and forward this far, in seconds:"
+msgstr "&Pular para trás e para a frente, em segundos:"
+
+#. Preferences
+msgid "&Language:"
+msgstr "Idio&ma:"
+
+#. Preferences
+msgid "The system's language"
+msgstr "O idioma do sistema"
+
+#. Preferences
+msgid "The language changes the next time you start Monsun."
+msgstr "O idioma muda na próxima vez que você iniciar o Monsun."
+
+#. Preferences
+msgid "Item details"
+msgstr "Detalhes dos itens"
+
+#. Preferences
+msgid "This computer"
+msgstr "Este computador"
+
+#. Preferences
+msgid "Speaker &delay to make up for, in milliseconds:"
+msgstr "&Atraso da caixa de som a compensar, em milissegundos:"
+
+#. Preferences
+msgid ""
+"For speakers that play late, such as Bluetooth ones, when playing together with other players"
+msgstr ""
+"Para caixas de som que tocam com atraso, como as Bluetooth, quando tocam junto com outros "
+"reprodutores"
+
+#. Preferences
+msgid "One set is for this computer's player, the other for the player selected in Monsun."
+msgstr ""
+"Um conjunto é para o reprodutor deste computador, o outro para o reprodutor selecionado no Monsun."
+
+#. Preferences
+msgid "Change &hotkeys…"
+msgstr "Alterar os a&talhos…"
+
+#. Signing in
+msgid "Sign in to Music Assistant"
+msgstr "Entrar no Music Assistant"
+
+#. Signing in
+msgid "Server &address:"
+msgstr "&Endereço do servidor:"
+
+#. Signing in
+msgid "Such as homeassistant.local or http://192.168.1.10:8095"
+msgstr "Por exemplo, homeassistant.local ou http://192.168.1.10:8095"
+
+#. Signing in
+msgid "Servers &found on your network:"
+msgstr "&Servidores encontrados na sua rede:"
+
+#. Signing in
+msgid "Looking…"
+msgstr "Procurando…"
+
+#. Signing in
+msgid "Con&tinue"
+msgstr "&Continuar"
+
+#. Signing in
+msgid "None found yet. Still looking, or type the address above."
+msgstr "Nenhum encontrado ainda. A busca continua, ou digite o endereço acima."
+
+#. Signing in
+msgid ""
+"Cannot reach Music Assistant at {url}\n"
+"{e}"
+msgstr ""
+"Não foi possível acessar o Music Assistant em {url}\n"
+"{e}"
+
+#. Signing in
+msgid "Home Assistant, in your browser"
+msgstr "Home Assistant, no navegador"
+
+#. Signing in
+msgid "{provider}, in your browser"
+msgstr "{provider}, no navegador"
+
+#. Signing in
+msgid "Music Assistant user name and password"
+msgstr "Usuário e senha do Music Assistant"
+
+#. Signing in
+msgid "Access token"
+msgstr "Token de acesso"
+
+#. Signing in
+msgid "Sign in &with:"
+msgstr "Entrar &com:"
+
+#. Signing in
+msgid "&User name:"
+msgstr "&Usuário:"
+
+#. Signing in
+msgid "&Password:"
+msgstr "&Senha:"
+
+#. Signing in
+msgid "Access &token:"
+msgstr "&Token de acesso:"
+
+#. Signing in
+msgid "Made in Music Assistant, in your profile's settings"
+msgstr "Criado no Music Assistant, nas configurações do seu perfil"
+
+#. Signing in
+msgid "&Sign in"
+msgstr "&Entrar"
+
+#. Signing in
+msgid "Enter your user name."
+msgstr "Digite seu usuário."
+
+#. Signing in
+msgid "Enter your password."
+msgstr "Digite sua senha."
+
+#. Signing in
+msgid "Enter an access token."
+msgstr "Digite um token de acesso."
+
+#. Signing in
+msgid "Finish signing in in your browser."
+msgstr "Termine de entrar no navegador."
+
+#. Signing in
+msgid "Signing in…"
+msgstr "Entrando…"
+
+#. Signing in
+msgid "Cannot sign in"
+msgstr "Não foi possível entrar"
+
+#. Signing in
+msgid "The sign-in was refused."
+msgstr "A entrada foi recusada."
+
+#. Signing in
+msgid "Cannot wait for the browser: {e}"
+msgstr "Não foi possível esperar pelo navegador: {e}"
+
+#. Signing in
+msgid "The server cannot sign in with the browser."
+msgstr "O servidor não permite entrar pelo navegador."
+
+#. Signing in
+msgid "The server gave an address that is not a web page."
+msgstr "O servidor deu um endereço que não é uma página da web."
+
+#. Signing in
+msgid "The sign-in in the browser took too long."
+msgstr "A entrada pelo navegador demorou demais."
+
+#. Signing in
+msgid "The browser came back from another sign-in. Try again."
+msgstr "O navegador voltou de outra tentativa de entrar. Tente de novo."
+
+#. Signing in
+msgid "The browser came back without the sign-in's state. Try again."
+msgstr "O navegador voltou sem os dados da entrada. Tente de novo."
+
+#. Signing in
+msgid "The browser came back without a sign-in."
+msgstr "O navegador voltou sem entrar."
+
+#. Signing in
+msgid "Signed in"
+msgstr "Você entrou"
+
+#. Signing in
+msgid "You are signed in. Close this page and return to Monsun."
+msgstr "Você entrou. Feche esta página e volte ao Monsun."
+
+#. Signing in
+msgid "Sign-in failed"
+msgstr "Não foi possível entrar"
+
+#. Signing in
+msgid "The sign-in did not work. Return to Monsun and try again."
+msgstr "A entrada não funcionou. Volte ao Monsun e tente de novo."
+
+#. Signing in
+msgid "Not found"
+msgstr "Não encontrado"
+
+#. Signing in
+msgid "There is nothing here."
+msgstr "Não há nada aqui."
+
+#. Signing in
+msgid "opening the credential store"
+msgstr "ao abrir o cofre de credenciais"
+
+#. Signing in
+msgid "saving the sign-in"
+msgstr "ao salvar a entrada"
+
+#. Signing in
+msgid "removing the saved sign-in"
+msgstr "ao remover a entrada salva"
+
+#. Signing in
+msgid "finding the program file"
+msgstr "ao procurar o arquivo do programa"
+
+#. Signing in
+msgid "setting up start at sign-in"
+msgstr "ao preparar o início com o sistema"
+
+#. Signing in
+msgid "turning on start at sign-in"
+msgstr "ao ativar o início com o sistema"
+
+#. Signing in
+msgid "turning off start at sign-in"
+msgstr "ao desativar o início com o sistema"
+
+#. Errors
+msgid "Could not connect to Music Assistant: {e}"
+msgstr "Não foi possível conectar ao Music Assistant: {e}"
+
+#. Errors
+msgid "Not connected to Music Assistant"
+msgstr "Sem conexão com o Music Assistant"
+
+#. Errors
+msgid "Music Assistant did not answer in time"
+msgstr "O Music Assistant não respondeu a tempo"
+
+#. Errors
+msgid "Unexpected answer from Music Assistant: {e}"
+msgstr "Resposta inesperada do Music Assistant: {e}"
+
+#. Errors
+msgid "The connection to Music Assistant was lost"
+msgstr "A conexão com o Music Assistant foi perdida"
+
+#. Errors
+msgid "The server refused the command"
+msgstr "O servidor recusou o comando"
+
+#. Errors
+msgid "Enter the address of your Music Assistant server."
+msgstr "Digite o endereço do seu servidor Music Assistant."
+
+#. Errors
+msgid "\"{address}\" is not a valid address: {e}"
+msgstr "\"{address}\" não é um endereço válido: {e}"
+
+#. Errors
+msgid "\"{address}\" is not a valid address."
+msgstr "\"{address}\" não é um endereço válido."
+
+#. Errors
+msgid "The address must start with http:// or https://."
+msgstr "O endereço deve começar com http:// ou https://."
+
+#. Errors
+msgid "no answer"
+msgstr "sem resposta"
+
+#. Errors
+msgid "the server closed the connection"
+msgstr "o servidor fechou a conexão"
+
+#. Errors
+msgid "this is not a Music Assistant server"
+msgstr "isto não é um servidor Music Assistant"
+
+#. Errors
+msgid "the server refused the sign-in"
+msgstr "o servidor recusou a entrada"
+
+#. Errors
+msgid "this computer has no sound output"
+msgstr "este computador não tem saída de som"
+
+#. Errors
+msgid "the audio format is not supported: {e}"
+msgstr "o formato de áudio não é suportado: {e}"
+
+#. From wx-utils and wxWidgets
+msgid "Cancel"
+msgstr "Cancelar"
+
+#. From wx-utils and wxWidgets
+msgid "Close"
+msgstr "Fechar"
+
+#. From wx-utils and wxWidgets
+msgid "&Yes"
+msgstr "&Sim"
+
+#. From wx-utils and wxWidgets
+msgid "&No"
+msgstr "&Não"
+
+#. From wx-utils and wxWidgets
+msgid "&Cancel"
+msgstr "&Cancelar"
+
+#. From wx-utils and wxWidgets
+msgid "Yes"
+msgstr "Sim"
+
+#. From wx-utils and wxWidgets
+msgid "No"
+msgstr "Não"
+
+#. From wx-utils and wxWidgets
+msgid "Help"
+msgstr "Ajuda"
+
+#. From wx-utils and wxWidgets
+msgid "None"
+msgstr "Nenhum"
+
+#. From wx-utils and wxWidgets
+msgid "Close the app"
+msgstr "Fechar o aplicativo"
+
+#. From wx-utils and wxWidgets
+msgid "&Show/Hide"
+msgstr "&Mostrar/Ocultar"
+
+#. From wx-utils and wxWidgets
+msgid "Show or hide the window"
+msgstr "Mostrar ou ocultar a janela"
+
+#. From wx-utils and wxWidgets
+msgid "Customize Keyboard Shortcuts"
+msgstr "Personalizar os atalhos"
+
+#. From wx-utils and wxWidgets
+msgid "&Shortcuts:"
+msgstr "&Atalhos:"
+
+#. From wx-utils and wxWidgets
+msgid "&Set Shortcut..."
+msgstr "&Definir o atalho..."
+
+#. From wx-utils and wxWidgets
+msgid "&Clear"
+msgstr "&Limpar"
+
+#. From wx-utils and wxWidgets
+msgid "&Clear Shortcut"
+msgstr "&Limpar o atalho"
+
+#. From wx-utils and wxWidgets
+msgid "&Reset to Default"
+msgstr "&Restaurar o padrão"
+
+#. From wx-utils and wxWidgets
+msgid "Reset &All to Defaults"
+msgstr "Restaurar &tudo"
+
+#. From wx-utils and wxWidgets
+msgid "Reset Shortcuts"
+msgstr "Restaurar os atalhos"
+
+#. From wx-utils and wxWidgets
+msgid "Reset all shortcuts in this tab to their default values?"
+msgstr "Restaurar os valores padrão de todos os atalhos desta aba?"
+
+#. From wx-utils and wxWidgets
+msgid "Reset all shortcuts to their default values?"
+msgstr "Restaurar os valores padrão de todos os atalhos?"
+
+#. From wx-utils and wxWidgets
+msgid "Set Shortcut for {}"
+msgstr "Definir o atalho para {}"
+
+#. From wx-utils and wxWidgets
+msgid "Configure shortcut for {}:"
+msgstr "Definir o atalho para {}:"
+
+#. From wx-utils and wxWidgets
+msgid "&Key:"
+msgstr "&Tecla:"
+
+#. From wx-utils and wxWidgets
+msgid "Tip: click in the key field and press the key combination you want."
+msgstr "Dica: clique no campo da tecla e pressione a combinação que você quer."
+
+#. From wx-utils and wxWidgets
+msgid "Detected: (none)"
+msgstr "Detectado: (nada)"
+
+#. From wx-utils and wxWidgets
+msgid "Detected: {}"
+msgstr "Detectado: {}"
+
+#. From wx-utils and wxWidgets
+msgid "No key detected"
+msgstr "Nenhuma tecla detectada"
+
+#. From wx-utils and wxWidgets
+msgid "Shortcut Conflict"
+msgstr "Conflito de atalhos"
+
+#. From wx-utils and wxWidgets
+msgid "Shortcut Not Allowed"
+msgstr "Atalho não permitido"
+
+#. From wx-utils and wxWidgets
+msgid "'{}' is already assigned to '{}'. Reassign it to '{}'?"
+msgstr "'{}' já está atribuído a '{}'. Atribuí-lo a '{}'?"
+
+#. From wx-utils and wxWidgets
+msgid "{} (not on this keyboard layout)"
+msgstr "{} (não existe neste teclado)"
+
+#. From wx-utils and wxWidgets
+msgid "Services"
+msgstr "Serviços"
+
+#. From wx-utils and wxWidgets
+msgid "Hide %s"
+msgstr "Ocultar o %s"
+
+#. From wx-utils and wxWidgets
+msgid "Hide Others"
+msgstr "Ocultar os outros"
+
+#. From wx-utils and wxWidgets
+msgid "Show All"
+msgstr "Mostrar tudo"
+
+#. From wx-utils and wxWidgets
+msgid "Quit %s"
+msgstr "Sair do %s"
+
+#. From wx-utils and wxWidgets
+msgid "About %s"
+msgstr "Sobre o %s"
+
+#. From wx-utils and wxWidgets
+msgid "&Window"
+msgstr "&Janela"
+
+#. From wx-utils and wxWidgets
+msgid "Minimize"
+msgstr "Minimizar"
+
+#. From wx-utils and wxWidgets
+msgid "Zoom"
+msgstr "Zoom"
+
+#. From wx-utils and wxWidgets
+msgid "Bring All to Front"
+msgstr "Trazer tudo para a frente"
+
+#. From wx-utils and wxWidgets
+msgid "Error"
+msgstr "Erro"
+
+#. About, and more
+msgid "About Monsun"
+msgstr "Sobre o Monsun"
+
+#. About, and more
+msgid "Cannot read more: {e}"
+msgstr "Não foi possível ler mais: {e}"
+
+#. About, and more
+msgid ""
+"Monsun {version}\n"
+"An accessible Music Assistant client and Sendspin player.\n"
+"\n"
+"Monsun is the monsoon, from the Portuguese monção: the wind sailors waited for to carry them across the ocean. This one carries your music around the house."
+msgstr ""
+"Monsun {version}\n"
+"Um cliente acessível do Music Assistant e reprodutor Sendspin.\n"
+"\n"
+"Monsun é a monção, palavra que outras línguas tomaram do português: o vento que os marinheiros esperavam para atravessar o oceano. Este leva sua música pela casa."
+

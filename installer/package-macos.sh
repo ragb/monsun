@@ -90,6 +90,9 @@ cat > "$app/Contents/Info.plist" <<PLIST
     <key>CFBundleExecutable</key><string>monsun</string>
     <key>CFBundleIconFile</key><string>monsun</string>
     <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
+    <key>CFBundleLocalizations</key>
+    <array><string>en</string><string>pt-PT</string><string>pt-BR</string></array>
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleShortVersionString</key><string>$version</string>
     <key>CFBundleVersion</key><string>$bundle_version</string>
@@ -107,6 +110,15 @@ cat > "$app/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 plutil -lint "$app/Contents/Info.plist" >/dev/null
+# What macOS asks before the first connection, in the other languages.
+localize() {
+    mkdir -p "$app/Contents/Resources/$1.lproj"
+    printf '"NSLocalNetworkUsageDescription" = "%s";\n' "$2" > "$app/Contents/Resources/$1.lproj/InfoPlist.strings"
+    plutil -lint "$app/Contents/Resources/$1.lproj/InfoPlist.strings" >/dev/null
+}
+localize en "Monsun finds your Music Assistant server on the local network and plays music from it."
+localize pt-PT "O Monsun procura o seu servidor Music Assistant na rede local e reproduz música a partir dele."
+localize pt-BR "O Monsun procura o seu servidor Music Assistant na rede local e reproduz música a partir dele."
 # A Developer ID build is for others: hardened and timestamped, as notarizing wants.
 if [ "$identity" != "-" ] && security find-identity -v -p codesigning | grep -q "$identity.*\"Developer ID Application"; then
     distribution=1

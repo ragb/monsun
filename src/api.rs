@@ -49,10 +49,12 @@ impl fmt::Display for ApiError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Server { message, .. } => f.write_str(message),
-            Self::Connect(e) => write!(f, "Could not connect to Music Assistant: {e}"),
-            Self::Disconnected => f.write_str("Not connected to Music Assistant"),
-            Self::Timeout => f.write_str("Music Assistant did not answer in time"),
-            Self::Protocol(e) => write!(f, "Unexpected answer from Music Assistant: {e}"),
+            Self::Connect(e) => f.write_str(&tr!("Could not connect to Music Assistant: {e}", e)),
+            Self::Disconnected => f.write_str(tr!("Not connected to Music Assistant")),
+            Self::Timeout => f.write_str(tr!("Music Assistant did not answer in time")),
+            Self::Protocol(e) => {
+                f.write_str(&tr!("Unexpected answer from Music Assistant: {e}", e))
+            }
         }
     }
 }
@@ -122,7 +124,7 @@ pub struct Connection {
 pub fn normalize_server_url(input: &str) -> Result<Url, String> {
     let trimmed = input.trim().trim_end_matches('/');
     if trimmed.is_empty() {
-        return Err("Enter the address of your Music Assistant server.".into());
+        return Err(tr!("Enter the address of your Music Assistant server.").into());
     }
     let has_scheme = trimmed.contains("://");
     let text = if has_scheme {
@@ -130,16 +132,27 @@ pub fn normalize_server_url(input: &str) -> Result<Url, String> {
     } else {
         format!("http://{trimmed}")
     };
-    let mut url =
-        Url::parse(&text).map_err(|e| format!("\"{trimmed}\" is not a valid address: {e}"))?;
+    let mut url = Url::parse(&text).map_err(|e| {
+        tr!(
+            "\"{address}\" is not a valid address: {e}",
+            address = trimmed,
+            e
+        )
+    })?;
     if trimmed.ends_with(':') {
-        return Err(format!("\"{input}\" is not a valid address."));
+        return Err(tr!(
+            "\"{address}\" is not a valid address.",
+            address = input
+        ));
     }
     if !matches!(url.scheme(), "http" | "https") {
-        return Err("The address must start with http:// or https://.".into());
+        return Err(tr!("The address must start with http:// or https://.").into());
     }
     if url.host_str().is_none_or(str::is_empty) {
-        return Err(format!("\"{trimmed}\" is not a valid address."));
+        return Err(tr!(
+            "\"{address}\" is not a valid address.",
+            address = trimmed
+        ));
     }
     // A bare host means the add-on's own port; a full URL is taken as given.
     if !has_scheme && url.port().is_none() {
@@ -172,7 +185,7 @@ pub async fn connect(base: &Url) -> Result<Connection, ApiError> {
     let url = websocket_url(base, "ws");
     let (mut socket, _) = tokio::time::timeout(CONNECT_TIMEOUT, connect_async(&url))
         .await
-        .map_err(|_| ApiError::Connect("no answer".into()))?
+        .map_err(|_| ApiError::Connect(tr!("no answer").into()))?
         .map_err(|e| ApiError::Connect(e.to_string()))?;
 
     // The server speaks first.
@@ -188,13 +201,15 @@ pub async fn connect(base: &Url) -> Result<Connection, ApiError> {
                 Err(e) => return Err(ApiError::Connect(e.to_string())),
             }
         }
-        Err(ApiError::Connect("the server closed the connection".into()))
+        Err(ApiError::Connect(
+            tr!("the server closed the connection").into(),
+        ))
     })
     .await
-    .map_err(|_| ApiError::Connect("no answer".into()))??;
+    .map_err(|_| ApiError::Connect(tr!("no answer").into()))??;
     if info.get("server_version").is_none() {
         return Err(ApiError::Connect(
-            "this is not a Music Assistant server".into(),
+            tr!("this is not a Music Assistant server").into(),
         ));
     }
 
@@ -307,7 +322,7 @@ fn dispatch(
                 .and_then(Value::as_str)
                 .filter(|d| !d.is_empty());
             let message = message
-                .unwrap_or("The server refused the command")
+                .unwrap_or(tr!("The server refused the command"))
                 .to_owned();
             let _ = request.reply.send(Err(ApiError::Server { code, message }));
         }

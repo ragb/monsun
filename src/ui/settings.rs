@@ -12,21 +12,24 @@ use super::dialogs::message;
 use super::hotkeys::Hotkeys;
 use crate::autostart;
 use crate::config::Config;
+use crate::i18n::{Language, Marked};
 use crate::player::output_devices;
 use crate::rows::{self, Details};
 
 #[cfg(windows)]
-const TRAY_LABEL: &str =
-    "Keep &running in the notification area when the window is closed or minimized";
+const TRAY_LABEL: Marked =
+    mark!("Keep &running in the notification area when the window is closed or minimized");
 #[cfg(not(windows))]
-const TRAY_LABEL: &str = "Keep &running in the menu bar when the window is closed or minimized";
-const HOTKEYS_LABEL: &str = "Use &global hotkeys, which control the music from any program";
+const TRAY_LABEL: Marked =
+    mark!("Keep &running in the menu bar when the window is closed or minimized");
+const HOTKEYS_LABEL: Marked =
+    mark!("Use &global hotkeys, which control the music from any program");
 #[cfg(windows)]
-const START_LABEL: &str = "&Start Monsun when I sign in to Windows";
+const START_LABEL: Marked = mark!("&Start Monsun when I sign in to Windows");
 #[cfg(not(windows))]
-const START_LABEL: &str = "&Start Monsun when I log in";
-const HERE_LABEL: &str = "Use this &computer as a player";
-const NAME_LABEL: &str = "Player &name:";
+const START_LABEL: Marked = mark!("&Start Monsun when I log in");
+const HERE_LABEL: Marked = mark!("Use this &computer as a player");
+const NAME_LABEL: Marked = mark!("Player &name:");
 
 fn save_autostart(parent: &dyn WxWidget, wanted: bool) {
     if wanted != autostart::is_enabled()
@@ -57,9 +60,9 @@ impl Device {
         let devices = output_devices();
         let mut rows = vec![
             if cfg!(windows) {
-                "Windows' default device"
+                tr!("Windows' default device")
             } else {
-                "The system's default device"
+                tr!("The system's default device")
             }
             .to_owned(),
         ];
@@ -67,14 +70,14 @@ impl Device {
         let mut ids: Vec<Option<String>> = vec![None];
         ids.extend(devices.into_iter().map(|d| Some(d.id)));
         if config.output_device.is_some() && !ids.contains(&config.output_device) {
-            rows.push("The device chosen before, not connected".into());
+            rows.push(tr!("The device chosen before, not connected").into());
             ids.push(config.output_device.clone());
         }
         let current = ids
             .iter()
             .position(|id| *id == config.output_device)
             .unwrap_or(0);
-        let choice = form.labeled("Sound &output:", |p| {
+        let choice = form.labeled(tr!("Sound &output:"), |p| {
             Choice::builder(p)
                 .with_choices(rows)
                 .with_selection(Some(current as u32))
@@ -106,9 +109,9 @@ impl DetailList {
         say: impl Fn(&str) + 'static,
     ) -> Rc<Self> {
         let label = StaticText::builder(panel)
-            .with_label("Details after the &name:")
+            .with_label(tr!("Details after the &name:"))
             .build();
-        let list = QuietList::new(panel, "Details after the name");
+        let list = QuietList::new(panel, tr!("Details after the name"));
         let gap = wx_utils::dialog_padding(panel);
         let sizer = form.sizer();
         sizer.add(
@@ -124,10 +127,10 @@ impl DetailList {
             row.add(&button, 0, SizerFlag::Right, gap);
             button
         };
-        let toggle = button("&Show or hide");
-        let up = button("Move &up");
-        let down = button("Move &down");
-        let reset = button("&Reset");
+        let toggle = button(tr!("&Show or hide"));
+        let up = button(tr!("Move &up"));
+        let down = button(tr!("Move &down"));
+        let reset = button(tr!("&Reset"));
         sizer.add_sizer(
             &row,
             0,
@@ -160,7 +163,7 @@ impl DetailList {
         click(&reset, |this| {
             this.details.replace(Details::default());
             this.show(Select::Start);
-            (this.say)("Reset");
+            (this.say)(tr!("Reset"));
         });
         this.list.on_space(run(Self::toggle));
         this.list.on_activate(run(Self::toggle));
@@ -184,7 +187,7 @@ impl DetailList {
 
     fn show(&self, select: Select<&'static str>) {
         let row = |c: &rows::Choice| {
-            let state = if c.shown { "shown" } else { "hidden" };
+            let state = if c.shown { tr!("shown") } else { tr!("hidden") };
             (c.detail.name(), format!("{}: {state}", c.detail.name()))
         };
         let rows = self.details.borrow().0.iter().map(row).collect();
@@ -201,7 +204,7 @@ impl DetailList {
             choice.shown
         };
         self.show(Select::Keep);
-        (self.say)(if shown { "Shown" } else { "Hidden" });
+        (self.say)(if shown { tr!("Shown") } else { tr!("Hidden") });
     }
 
     fn shift(&self, by: isize) {
@@ -212,11 +215,11 @@ impl DetailList {
             .checked_add_signed(by)
             .filter(|to| *to < self.list.len());
         let Some(to) = to else {
-            return (self.say)("Cannot move further");
+            return (self.say)(tr!("Cannot move further"));
         };
         self.details.borrow_mut().0.swap(row, to);
         self.show(Select::Keep);
-        (self.say)(&format!("Moved to {}", to + 1));
+        (self.say)(&tr!("Moved to {place}", place = to + 1));
     }
 
     fn chosen(&self) -> Details {
@@ -226,22 +229,22 @@ impl DetailList {
 
 /// Asked once, after the first sign-in. Cancelling keeps the defaults.
 pub fn first_run(parent: &Frame, config: &mut Config) {
-    let dialog = Dialog::builder(parent, "Welcome to Monsun").build();
+    let dialog = Dialog::builder(parent, tr!("Welcome to Monsun")).build();
     let form = Form::new(dialog);
-    let here = form.check_box(HERE_LABEL);
+    let here = form.check_box(HERE_LABEL.text());
     here.set_value(config.player_enabled);
-    let name = form.labeled(NAME_LABEL, |p| {
+    let name = form.labeled(NAME_LABEL.text(), |p| {
         TextCtrl::builder(p).with_value(&config.player_name).build()
     });
     let device = Device::new(&form, config);
     let output = device.choice;
-    let start = form.check_box(START_LABEL);
+    let start = form.check_box(START_LABEL.text());
     start.set_value(autostart::is_enabled());
-    let tray = form.check_box(TRAY_LABEL);
+    let tray = form.check_box(TRAY_LABEL.text());
     tray.set_value(config.keep_in_tray);
-    let hotkeys = form.check_box(HOTKEYS_LABEL);
+    let hotkeys = form.check_box(HOTKEYS_LABEL.text());
     hotkeys.set_value(config.global_hotkeys);
-    let (ok, cancel) = build_ok_cancel_buttons(&dialog, "&Finish");
+    let (ok, cancel) = build_ok_cancel_buttons(&dialog, tr!("&Finish"));
     add_ok_cancel_footer(form.sizer(), ok, cancel);
     dialog.set_sizer_and_fit(form.sizer(), true);
     dialog.centre();
@@ -269,7 +272,7 @@ pub fn show(
     edit_hotkeys: impl Fn(&Dialog, &Hotkeys) -> Option<Hotkeys> + Clone + 'static,
     say: impl Fn(&str) + 'static,
 ) -> bool {
-    let dialog = Dialog::builder(parent, "Preferences").build();
+    let dialog = Dialog::builder(parent, tr!("Preferences")).build();
     // Not the name every dialog has: see `dialogs::shortcuts`.
     dialog.set_name("preferences");
     let tabs = Notebook::builder(&dialog).build();
@@ -293,43 +296,56 @@ pub fn show(
         })
     };
 
-    let general = tab("General");
-    let start = general.0.check_box(START_LABEL);
+    let general = tab(tr!("General"));
+    let languages = Language::ALL.map(|l| Some(l.id()));
+    let mut names = vec![tr!("The system's language").to_owned()];
+    names.extend(Language::ALL.map(|l| l.name().to_owned()));
+    let chosen = languages
+        .iter()
+        .position(|id| *id == config.language.as_deref())
+        .map_or(0, |i| i + 1);
+    let language = general.0.labeled(tr!("&Language:"), |p| {
+        Choice::builder(p)
+            .with_choices(names)
+            .with_selection(Some(chosen as u32))
+            .build()
+    });
+    let start = general.0.check_box(START_LABEL.text());
     start.set_value(autostart::is_enabled());
-    let tray = general.0.check_box(TRAY_LABEL);
+    let tray = general.0.check_box(TRAY_LABEL.text());
     tray.set_value(config.keep_in_tray);
     let announce = general
         .0
-        .check_box("Say each new &track on the selected player");
+        .check_box(tr!("Say each new &track on the selected player"));
     announce.set_value(config.announce_tracks);
     let step = spin(
         &general.0,
-        "&Volume change for each key press, in percent:",
+        tr!("&Volume change for each key press, in percent:"),
         1,
         25,
         config.volume_step.into(),
     );
     let skip = spin(
         &general.0,
-        "S&kip back and forward this far, in seconds:",
+        tr!("S&kip back and forward this far, in seconds:"),
         1,
         300,
         config.skip_seconds.into(),
     );
     add(general);
 
-    let lists = tab("Item details");
+    let lists = tab(tr!("Item details"));
     let details = DetailList::new(&lists.0, &lists.1, &config.details, say);
     add(lists);
 
-    let computer = tab("This computer");
-    let here = computer.0.check_box(HERE_LABEL);
+    let computer = tab(tr!("This computer"));
+    let here = computer.0.check_box(HERE_LABEL.text());
     here.set_value(config.player_enabled);
-    let name = computer.0.labeled(NAME_LABEL, |p| {
+    let name = computer.0.labeled(NAME_LABEL.text(), |p| {
         TextCtrl::builder(p).with_value(&config.player_name).build()
     });
     let device = Device::new(&computer.0, config);
-    let delay_label = "Speaker &delay to make up for, in milliseconds:";
+    let delay_label = tr!("Speaker &delay to make up for, in milliseconds:");
     let delay = spin(
         &computer.0,
         delay_label,
@@ -337,23 +353,25 @@ pub fn show(
         5000,
         config.static_delay_ms.into(),
     );
-    delay.set_tooltip("For speakers that play late, such as Bluetooth ones, when playing together with other players");
+    delay.set_tooltip(tr!("For speakers that play late, such as Bluetooth ones, when playing together with other players"));
     add(computer);
 
     let hotkeys = Rc::new(RefCell::new(Hotkeys(config.hotkeys.clone())));
-    let keys = tab("Global hotkeys");
-    let use_keys = keys.0.check_box(HOTKEYS_LABEL);
+    let keys = tab(tr!("Global hotkeys"));
+    let use_keys = keys.0.check_box(HOTKEYS_LABEL.text());
     use_keys.set_value(config.global_hotkeys);
     keys.0.add(|p| {
-        let text = "One set is for this computer's player, the other for \
-                    the player selected in Monsun.";
+        let text = tr!("One set is for this computer's player, the other for \
+                    the player selected in Monsun.");
         let text = StaticText::builder(p).with_label(text).build();
         text.wrap(p.from_dip_int(420));
         text
     });
-    let change = keys
-        .0
-        .add(|p| Button::builder(p).with_label("Change &hotkeys…").build());
+    let change = keys.0.add(|p| {
+        Button::builder(p)
+            .with_label(tr!("Change &hotkeys…"))
+            .build()
+    });
     change.enable(config.global_hotkeys);
     use_keys.on_toggled(move |_| change.enable(use_keys.get_value()));
     let edited = Rc::clone(&hotkeys);
@@ -372,7 +390,7 @@ pub fn show(
         SizerFlag::Expand | SizerFlag::All,
         wx_utils::dialog_padding(&dialog),
     );
-    let (ok, cancel) = build_ok_cancel_buttons(&dialog, "OK");
+    let (ok, cancel) = build_ok_cancel_buttons(&dialog, tr!("OK"));
     add_ok_cancel_footer(sizer, ok, cancel);
     dialog.set_sizer_and_fit(sizer, true);
     dialog.centre();
@@ -389,6 +407,14 @@ pub fn show(
     tabs.set_focus();
     let accepted = dialog.show_modal() == ID_OK;
     if accepted {
+        let language = language
+            .get_selection()
+            .and_then(|row| *languages.get((row as usize).checked_sub(1)?)?);
+        if config.language.as_deref() != language {
+            config.language = language.map(str::to_owned);
+            let text = tr!("The language changes the next time you start Monsun.");
+            message(&dialog, text, crate::APP_NAME);
+        }
         config.player_enabled = here.get_value();
         keep_name(config, &name.get_value());
         config.output_device = device.chosen();

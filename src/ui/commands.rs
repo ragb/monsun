@@ -3,7 +3,7 @@
 use wxdragon::prelude::*;
 
 wx_utils::seq_ids!(6100 =>
-    SIGN_IN, SIGN_OUT, SETTINGS, _HOTKEYS, HIDE, EXIT, SHOW,
+    SIGN_IN, SIGN_OUT, _SETTINGS, _HOTKEYS, HIDE, _EXIT, SHOW,
     OPEN, PLAY, _PLAY_FROM_HERE, _PLAY_REPLACE, PLAY_NEXT, ADD_TO_QUEUE, START_RADIO,
     FAVORITE, IN_LIBRARY, ADD_TO_PLAYLIST, REMOVE_FROM_PLAYLIST, GO_TO_ARTIST, GO_TO_ALBUM, SIMILAR,
     SEARCH, BACK, REFRESH,
@@ -11,9 +11,15 @@ wx_utils::seq_ids!(6100 =>
     PLAY_PAUSE, STOP, PREVIOUS, NEXT, REWIND, FORWARD, VOLUME_UP, VOLUME_DOWN, MUTE, WHATS_PLAYING,
     SELECT_PLAYER, NEXT_PLAYER, GROUP, UNGROUP, TRANSFER, POWER, SLEEP_TIMER, _PLAY_HERE,
     PAGE_MUSIC, PAGE_QUEUE, PAGE_PLAYERS, NEXT_PANE,
-    OPEN_LOGS, ABOUT, HOME, PLAYER_WINDOW, SORT,
+    OPEN_LOGS, _ABOUT, HOME, PLAYER_WINDOW, SORT,
     FILTER, MOVE_UP, MOVE_DOWN, RENAME, MARK_PLAYED, HIDE_PLAYED, SPEED, JOIN, BRING, FAVORITE_PLAYING,
 );
+
+// wxWidgets' own IDs for these, by which it puts them in the app menu on macOS, where they
+// belong; elsewhere they are like any other.
+pub const SETTINGS: Id = 5022; // wxID_PREFERENCES
+pub const EXIT: Id = ID_EXIT;
+pub const ABOUT: Id = ID_ABOUT;
 
 /// Puts "Sign in" at the top of the File menu or, when `user` is signed in, "Sign out".
 pub fn show_account(menu_bar: &MenuBar, user: Option<&str>) {

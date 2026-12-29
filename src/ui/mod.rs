@@ -20,6 +20,7 @@ mod queue;
 mod settings;
 mod sign_in;
 mod speech;
+mod translations;
 
 use std::cell::{Cell, RefCell};
 use std::future::Future;
@@ -70,7 +71,7 @@ pub fn run(instance: Instance, hidden: bool) -> Result<()> {
     let config = Config::load();
     i18n::start(config.language.as_deref());
     wxdragon::main(move |wx| {
-        i18n::tell_wx();
+        translations::tell_wx();
         wx.set_app_name(crate::APP_NAME);
         wx.set_app_display_name(crate::APP_NAME);
         let app = App::new(config);

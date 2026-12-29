@@ -1,0 +1,40 @@
+[package]
+name = "monsun-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Monsun without a window: Music Assistant, the sign-in, the library, the Sendspin player and the translations, for every app to share"
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow = "1"
+base64 = "0.22"
+cpal = "0.18"
+directories = "6.0.0"
+futures-util = "0.3"
+gethostname = "1"
+keyring = "4.2.0"
+log = "0.4"
+mdns-sd = "0.20"
+parking_lot = "0.12"
+patois = "0.3.3"
+rand = "0.9"
+sendspin.workspace = true
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "io-util"] }
+tokio-tungstenite = { version = "0.29", features = ["native-tls"] }
+tracing = "0.1"
+tracing-appender = "0.2"
+tracing-log = "0.2"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+url = "2"
+x25519-dalek = { version = "2", features = ["static_secrets"] }
+
+[dev-dependencies]
+polib = "0.3.0"
+
+[build-dependencies]
+polib = "0.3.0"

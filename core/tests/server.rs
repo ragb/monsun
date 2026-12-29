@@ -5,12 +5,12 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use monsun::library::{Entry, Query, Source};
-use monsun::model::{Item, MediaType, PlayState, Player, Queue, QueueItem};
-use monsun::order::Order;
-use monsun::player::{self, LocalPlayer, Settings, Status};
-use monsun::session::{Session, Update};
-use monsun::{api, auth, library};
+use monsun_core::library::{Entry, Query, Source};
+use monsun_core::model::{Item, MediaType, PlayState, Player, Queue, QueueItem};
+use monsun_core::order::Order;
+use monsun_core::player::{self, LocalPlayer, Settings, Status};
+use monsun_core::session::{Session, Update};
+use monsun_core::{api, auth, library};
 use serde_json::json;
 
 async fn until<T>(what: &str, mut check: impl AsyncFnMut() -> Option<T>) -> T {
@@ -40,7 +40,7 @@ fn sign_in_browse_and_play() {
     let server = api::normalize_server_url(&server).unwrap();
     let data = std::env::temp_dir().join(format!("monsun-test-{}", std::process::id()));
 
-    monsun::rt().block_on(async {
+    monsun_core::rt().block_on(async {
         // Signing in.
         let connection = api::connect(&server).await.unwrap();
         let providers = auth::providers(&connection.client).await.unwrap();

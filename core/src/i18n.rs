@@ -12,13 +12,11 @@
 //!
 //! The tests below find texts without a translation.
 
-use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::fmt::Display;
 use std::sync::OnceLock;
 
 use parking_lot::Mutex;
-use wxdragon::translations::{Translations, TranslationsLoader};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Language {
@@ -71,20 +69,29 @@ impl Language {
     }
 
     /// The compiled translation, which English has none of.
-    const fn catalog(self) -> Option<&'static [u8]> {
+    pub const fn catalog(self) -> Option<&'static [u8]> {
         match self {
             Self::English => None,
-            Self::PortuguesePortugal => {
-                Some(include_bytes!("../locale/pt_pt/LC_MESSAGES/monsun.mo"))
-            }
-            Self::PortugueseBrazil => Some(include_bytes!("../locale/pt_br/LC_MESSAGES/monsun.mo")),
+            Self::PortuguesePortugal => Some(include_bytes!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/locale/pt_pt/LC_MESSAGES/",
+                env!("CARGO_PKG_NAME"),
+                ".mo"
+            ))),
+            Self::PortugueseBrazil => Some(include_bytes!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/locale/pt_br/LC_MESSAGES/",
+                env!("CARGO_PKG_NAME"),
+                ".mo"
+            ))),
         }
     }
 }
 
 patois::embed_domain!();
 
-const DOMAIN: &str = env!("CARGO_PKG_NAME");
+/// The translations' name, which is this crate's: patois embeds them under it.
+pub const DOMAIN: &str = env!("CARGO_PKG_NAME");
 
 static LANGUAGE: OnceLock<Language> = OnceLock::new();
 
@@ -100,36 +107,6 @@ pub fn start(chosen: Option<&str>) {
 
 pub fn language() -> Language {
     LANGUAGE.get().copied().unwrap_or(Language::English)
-}
-
-/// Gives wxWidgets, which has texts of its own, the same translations.
-/// On the UI thread, before the first window.
-pub fn tell_wx() {
-    let Some(catalog) = language().catalog() else {
-        // Without a catalog it's in English, whatever the system's language.
-        return;
-    };
-    struct Loader(&'static [u8], String);
-    impl TranslationsLoader for Loader {
-        fn load_catalog(&self, domain: &str, _language: &str) -> Option<Cow<'_, [u8]>> {
-            (domain == DOMAIN).then_some(Cow::Borrowed(self.0))
-        }
-        fn available_translations(&self, domain: &str) -> Vec<String> {
-            if domain == DOMAIN {
-                vec![self.1.clone()]
-            } else {
-                Vec::new()
-            }
-        }
-    }
-    let name = language().id().replace('-', "_");
-    let translations = Translations::new();
-    translations.set_language_str(&name);
-    translations.set_loader(Loader(catalog, name));
-    if !translations.add_catalog(DOMAIN) {
-        tracing::warn!("wxWidgets did not take the translations");
-    }
-    Translations::set_global(translations);
 }
 
 /// A text marked with `mark!`, of its own type so that it can't be shown untranslated.
@@ -250,7 +227,7 @@ mod tests {
     impl Texts {
         fn new(language: Language) -> Self {
             let file = format!(
-                "{}/po/{}.po",
+                "{}/../po/{}.po",
                 env!("CARGO_MANIFEST_DIR"),
                 language.id().replace('-', "_")
             );
@@ -315,7 +292,7 @@ mod tests {
         found
     }
 
-    /// The app's source files, for every system, up to their tests.
+    /// The source files of the app and of this crate, for every system, up to their tests.
     fn sources(folder: &Path, found: &mut Vec<(String, String)>) {
         for entry in std::fs::read_dir(folder).unwrap() {
             let path = entry.unwrap().path();
@@ -332,10 +309,9 @@ mod tests {
 
     fn all_sources() -> Vec<(String, String)> {
         let mut found = Vec::new();
-        sources(
-            &Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
-            &mut found,
-        );
+        let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+        sources(&here.join("src"), &mut found);
+        sources(&here.join("../src"), &mut found);
         found
     }
 

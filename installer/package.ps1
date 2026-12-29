@@ -18,7 +18,8 @@ $repo = Split-Path -Parent $PSScriptRoot
 if (-not $Version -or -not $Exe) {
     $metadata = cargo metadata --no-deps --format-version 1 --manifest-path (Join-Path $repo 'Cargo.toml') | ConvertFrom-Json
     if ($LASTEXITCODE -ne 0) { throw "cargo metadata failed ($LASTEXITCODE)." }
-    if (-not $Version) { $Version = $metadata.packages[0].version }
+    # The repository is a workspace: the app is the package named monsun.
+    if (-not $Version) { $Version = ($metadata.packages | Where-Object name -eq 'monsun').version }
     if (-not $Exe) { $Exe = Join-Path $metadata.target_directory 'release\monsun.exe' }
 }
 if (-not (Test-Path $Exe)) { throw "No program at $Exe; run cargo build --release first." }

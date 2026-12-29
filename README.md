@@ -47,9 +47,9 @@ identity and how to make one app for both Intel and Apple silicon.
 
 ## Testing
 
-`cargo test` runs the unit tests.
+`cargo test` runs the unit tests of both crates.
 
-`tests/server.rs` also runs against a real server when `MONSUN_TEST_SERVER`, `MONSUN_TEST_USER` and
+`core/tests/server.rs` also runs against a real server when `MONSUN_TEST_SERVER`, `MONSUN_TEST_USER` and
 `MONSUN_TEST_PASSWORD` are set. Use a throwaway one: the test plays its music. Monsun is made and tested
 against Music Assistant 2.11.3.
 
@@ -74,7 +74,7 @@ against Music Assistant 2.11.3.
 
 ## Translations
 
-The app's texts are in English in the code, inside the macros of `src/i18n.rs`, and in Portuguese in
+The app's texts are in English in the code, inside the macros of `core/src/i18n.rs`, and in Portuguese in
 `po/pt_PT.po` and `po/pt_BR.po`. A new text needs a translation in both, with the same names in braces and an
 access key (`&`) that nothing else in its menu or dialog has. `cargo test` tells which are missing or wrong.
 Editors such as [Poedit](https://poedit.net/) open these files.
@@ -101,13 +101,18 @@ in `.github/release-notes.md`.
 
 ## Where things are
 
+The repository is a Cargo workspace of two crates. `core` (monsun-core) is everything without a window,
+which another app, such as one for iOS, can share; it doesn't depend on wxWidgets. The root crate is the
+desktop app, built on it.
+
 | Path | Has |
 | --- | --- |
-| `src/api.rs`, `src/session.rs` | The connection to the server, its commands and events |
-| `src/auth.rs`, `src/secrets.rs`, `src/discovery.rs` | Signing in, keeping the sign-in, finding servers |
-| `src/player.rs` | This computer's Sendspin player |
-| `src/model.rs`, `src/library.rs`, `src/order.rs`, `src/rows.rs` | What the server sends, the lists, their orders, and what rows say |
-| `src/i18n.rs`, `po` | The language, and the translations |
+| `core/src/api.rs`, `core/src/session.rs` | The connection to the server, its commands and events |
+| `core/src/auth.rs`, `core/src/secrets.rs`, `core/src/discovery.rs` | Signing in, keeping the sign-in, finding servers |
+| `core/src/player.rs` | This device's Sendspin player |
+| `core/src/model.rs`, `core/src/library.rs`, `core/src/order.rs`, `core/src/rows.rs` | What the server sends, the lists, their orders, and what rows say |
+| `core/src/config.rs`, `core/src/logging.rs` | The settings, and the log |
+| `core/src/i18n.rs`, `po` | The language, and the translations |
 | `src/ui` | The window, menus and dialogs. `commands.rs` has every command and its key |
 | `src/platform` | What Windows and macOS each do their own way, behind the same names. The only place for system code |
 | `installer` | Packaging for both systems |

@@ -163,6 +163,8 @@ pub struct App {
     local_number: Cell<u64>,
     /// This computer's Sendspin ID, once there is one.
     client_id: RefCell<Option<String>>,
+    /// What happened since the players were asked for, until they are there.
+    early_events: RefCell<Option<Vec<Event>>>,
     /// The track last seen on the selected player, to say new ones.
     track: RefCell<Option<String>>,
     hotkeys: RefCell<Option<GlobalHotkeys>>,
@@ -227,6 +229,7 @@ impl App {
             local_status: RefCell::new(Status::Stopped),
             local_number: Cell::new(0),
             client_id: RefCell::default(),
+            early_events: RefCell::default(),
             track: RefCell::default(),
             hotkeys: RefCell::default(),
             tray: RefCell::default(),
@@ -253,6 +256,14 @@ impl App {
             if let Some(app) = weak.upgrade() {
                 app.command(event.get_id());
             }
+        });
+        // The players menu is about the row the user is on, which moves without the state changing.
+        let weak = Rc::downgrade(self);
+        self.frame.on_menu_opened(move |event| {
+            if let Some(app) = weak.upgrade() {
+                app.refresh_menu();
+            }
+            event.skip(true);
         });
         let weak = Rc::downgrade(self);
         self.frame.on_close(move |event| {
@@ -404,6 +415,13 @@ impl App {
         self.speech.say_after(text);
     }
 
+    /// Asks about something in the open list, and goes back to it.
+    fn confirm(&self, question: impl std::fmt::Display, title: &str) -> bool {
+        let yes = dialogs::confirm(&self.frame, question, title);
+        self.focus_list();
+        yes
+    }
+
     // Talking to the server
 
     fn client(&self) -> Option<Client> {
@@ -539,6 +557,7 @@ impl App {
                 self.config.borrow_mut().user_name = user_name;
                 self.unsaved.set(true);
                 self.report(&format!("Connected to {server_name}"));
+                self.early_events.replace(Some(Vec::new()));
                 let work = async move {
                     let players = client.call("players/all", json!({})).await?;
                     let queues = client.call("player_queues/all", json!({})).await?;
@@ -546,15 +565,26 @@ impl App {
                     let providers = client.call("providers", json!({})).await.unwrap_or_default();
                     Ok::<_, ApiError>((players, queues, providers))
                 };
-                self.work(work, |app, answer| match answer {
+                let number = self.session_number.get();
+                self.work(work, move |app, answer| match answer {
+                    _ if app.session_number.get() != number => {}
                     Ok((players, queues, providers)) => {
                         app.rows.borrow_mut().read_sources(&providers);
                         app.music.reword();
-                        app.live.replace(Live::new(&players, &queues));
+                        // Newer than the answer: this computer's player often connects in between.
+                        let early = app.early_events.take().unwrap_or_default();
+                        let mut live = Live::new(&players, &queues);
+                        for event in &early {
+                            live.apply(event);
+                        }
+                        app.live.replace(live);
                         app.refresh();
                         app.reload_queue();
                     }
-                    Err(e) => app.report(&format!("Cannot read the players: {e}")),
+                    Err(e) => {
+                        app.early_events.take();
+                        app.report(&format!("Cannot read the players: {e}"));
+                    }
                 });
             }
             Update::Event(event) => self.on_event(&event),
@@ -580,6 +610,9 @@ impl App {
     }
 
     fn on_event(self: &Rc<Self>, event: &Event) {
+        if let Some(early) = &mut *self.early_events.borrow_mut() {
+            early.push(event.clone());
+        }
         // Out of the match, whose arms need the state themselves.
         let changed = self.live.borrow_mut().apply(event);
         match changed {
@@ -845,8 +878,10 @@ impl App {
             }
             id::SELECT_PLAYER => self.select_player(&player.id, true),
             id::GROUP => self.group_dialog(player),
-            id::UNGROUP => simple("players/cmd/ungroup"),
+            id::JOIN => self.join_dialog(player),
+            id::UNGROUP => self.leave_group(player),
             id::TRANSFER => self.transfer_dialog(player),
+            id::BRING => self.bring_dialog(player),
             id::SLEEP_TIMER => self.sleep_dialog(player),
             id::POWER => {
                 let on = player.powered == Some(false);
@@ -883,6 +918,10 @@ impl App {
             id::IN_LIBRARY => self.toggle_library(),
             id::ADD_TO_PLAYLIST => self.add_to_playlist(),
             id::REMOVE_FROM_PLAYLIST => self.remove_from_playlist(),
+            id::MOVE_UP => self.move_in_playlist(-1),
+            id::MOVE_DOWN => self.move_in_playlist(1),
+            id::RENAME => self.rename_playlist(),
+            id::MARK_PLAYED => self.toggle_played(),
             id::GO_TO_ARTIST => self.go_to_artist(),
             id::GO_TO_ALBUM => self.go_to_album(),
             id::SIMILAR => self.show_similar(),
@@ -892,6 +931,7 @@ impl App {
             id::REPEAT_ONE => self.set_repeat(crate::model::Repeat::One),
             id::REPEAT_ALL => self.set_repeat(crate::model::Repeat::All),
             id::AUTOPLAY => self.toggle_autoplay(),
+            id::SPEED => self.choose_speed(),
             id::QUEUE_REMOVE => self.remove_queue_item(),
             id::QUEUE_UP => self.move_queue_item(-1),
             id::QUEUE_DOWN => self.move_queue_item(1),
@@ -909,6 +949,8 @@ impl App {
             id::BACK if self.pages.open() != MUSIC => self.show_page(MUSIC),
             id::BACK => self.go_back(),
             id::SORT => self.sort_music(),
+            id::FILTER => self.start_filter(),
+            id::HIDE_PLAYED => self.toggle_hide_played(),
             id::REFRESH if self.pages.open() == MUSIC => self.refresh_music(),
             id::REFRESH => self.reload_queue(),
             id::NEXT_PLAYER => self.select_next_player(),
@@ -950,7 +992,7 @@ impl App {
 
     /// F6: between the list and what's playing.
     fn next_pane(&self) {
-        if self.now.button.has_focus() || self.music.in_search() {
+        if self.now.button.has_focus() || self.music.in_search() || self.music.in_filter() {
             self.focus_list();
         } else {
             self.now.button.set_focus();

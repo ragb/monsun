@@ -408,6 +408,8 @@ impl App {
         );
         menu.check_item(id::AUTOPLAY, queue.is_some_and(|q| q.autoplay));
         let config = self.config.borrow();
+        menu.check_item(id::HIDE_PLAYED, config.hide_played);
+        self.player_items(self.player_meant().as_ref()).show(&menu);
         commands::show_account(&menu, self.account.borrow().as_ref().map(|_| config.user_name.as_str()));
     }
 

@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use quiet_list::{QuietList, Select};
-use serde_json::json;
+use serde_json::{Value, json};
 use wxdragon::prelude::*;
 
 use super::App;
@@ -60,27 +60,38 @@ impl PlayersPage {
         list.on_context_menu(move || {
             let Some(app) = weak.upgrade() else { return };
             let Some(player) = app.player_meant() else { return };
-            let mut menu = Menu::builder()
-                .append_item(id::SELECT_PLAYER, "&Control this player\tEnter", "")
-                .append_item(id::PLAY_PAUSE, "&Play or pause\tSpace", "")
-                .append_item(id::NEXT, "&Next track\tF9", "")
-                .append_item(id::PREVIOUS, "P&revious track\tF7", "")
-                .append_item(id::STOP, "&Stop\tShift+F8", "")
-                .append_separator()
-                .append_item(id::VOLUME_UP, "Volume &up\tCtrl+Up", "")
-                .append_item(id::VOLUME_DOWN, "Volume &down\tCtrl+Down", "")
-                .append_item(id::MUTE, if player.muted { "Un&mute\tCtrl+M" } else { "&Mute\tCtrl+M" }, "")
-                .append_separator()
-                .append_item(id::GROUP, "&Group with other players…\tCtrl+G", "")
-                .build();
-            if player.is_group() || player.synced_to.is_some() || player.active_group.is_some() {
-                menu.append(id::UNGROUP, "&Leave the group", "", ItemKind::Normal);
+            let items = app.player_items(Some(&player));
+            let mut menu = Menu::builder().build();
+            let add = |id, label: &str| {
+                menu.append(id, label, "", ItemKind::Normal);
+            };
+            if items.name.as_ref().is_some_and(|(_, controlled)| !controlled) {
+                add(id::SELECT_PLAYER, "&Control this player\tEnter");
             }
-            menu.append(id::TRANSFER, "Mo&ve the music to another player…", "", ItemKind::Normal);
-            menu.append(id::SLEEP_TIMER, "Sleep &timer…", "", ItemKind::Normal);
-            if player.can_power {
-                let label = if player.powered == Some(false) { "Turn &on" } else { "Turn &off" };
-                menu.append(id::POWER, label, "", ItemKind::Normal);
+            add(id::PLAY_PAUSE, "&Play or pause\tSpace");
+            add(id::NEXT, "&Next track\tF9");
+            add(id::PREVIOUS, "P&revious track\tF7");
+            add(id::STOP, "&Stop\tShift+F8");
+            menu.append_separator();
+            add(id::VOLUME_UP, "Volume &up\tCtrl+Up");
+            add(id::VOLUME_DOWN, "Volume &down\tCtrl+Down");
+            add(id::MUTE, if player.muted { "Un&mute\tCtrl+M" } else { "&Mute\tCtrl+M" });
+            menu.append_separator();
+            add(id::JOIN, "&Join another player…\tCtrl+J");
+            if items.can_leave {
+                add(id::UNGROUP, &items.leave());
+            }
+            add(id::GROUP, "Players in the &group…\tCtrl+G");
+            menu.append_separator();
+            if items.can_move {
+                add(id::TRANSFER, "Mo&ve the music to another player…");
+            }
+            if items.can_bring {
+                add(id::BRING, "&Bring the music here…");
+            }
+            add(id::SLEEP_TIMER, "Sleep &timer…");
+            if items.on.is_some() {
+                add(id::POWER, items.power());
             }
             app.players.list.popup_menu(&mut menu);
         });
@@ -193,43 +204,81 @@ impl App {
         self.send("players/cmd/skip", json!({ "player_id": player.id, "seconds": by }), "Cannot move in the track");
     }
 
-    pub fn group_dialog(self: &Rc<Self>, player: &Player) {
-        let (names, rows) = {
+    /// What the menus say about `player`.
+    pub fn player_items(&self, player: Option<&Player>) -> id::PlayerItems {
+        let live = self.live.borrow();
+        let selected = self.selected().map(|p| p.id);
+        id::PlayerItems {
+            name: player.map(|p| (p.name.clone(), selected.as_ref() == Some(&p.id))),
+            joined_to: player.filter(|p| live.follows(p)).map(|p| live.leader(p).name.clone()),
+            can_leave: player.is_some_and(|p| live.can_leave(p)),
+            can_move: player.is_some_and(|p| {
+                live.queue_of(p).is_some_and(|q| q.count > 0) && !live.movable_to(p, None).is_empty()
+            }),
+            can_bring: player.is_some_and(|p| !live.bringable(p).is_empty()),
+            on: player.filter(|p| p.can_power).map(|p| p.powered != Some(false)),
+        }
+    }
+
+    /// Asks which player `player` should play along with.
+    pub fn join_dialog(self: &Rc<Self>, player: &Player) {
+        let (targets, rows): (Vec<_>, Vec<_>) = {
             let live = self.live.borrow();
-            let is_member = |id: &String| player.members.contains(id);
-            let mut others: Vec<&Player> = live
-                .players
-                .values()
-                .filter(|p| p.id != player.id && (is_member(&p.id) || (p.available && player.can_group_with.contains(&p.id))))
-                .collect();
-            others.sort_by_key(|p| p.name.to_lowercase());
-            let rows: Vec<Tick> = others
-                .iter()
-                .map(|p| Tick {
-                    label: p.name.clone(),
-                    ticked: is_member(&p.id),
-                    fixed: player.fixed_members.contains(&p.id),
-                })
-                .collect();
-            (others.iter().map(|p| p.id.clone()).collect::<Vec<_>>(), rows)
+            live.joinable(player).into_iter().map(|p| ((p.id.clone(), p.name.clone()), live.brief(p))).unzip()
         };
         if rows.is_empty() {
-            super::dialogs::message(
-                &self.frame,
-                format!("There are no players that can play together with {}.", player.name),
-                crate::APP_NAME,
-            );
-            return;
+            let message = format!("There is no other player that {} can join.", player.name);
+            return super::dialogs::message(&self.frame, message, crate::APP_NAME);
         }
-        let Some(ticked) = some_of(&self.frame, &format!("Play together with {}", player.name), &rows) else { return };
+        let title = format!("Join {} to another player", player.name);
+        let Some(i) = one_of(&self.frame, &title, "&Play together with:", "&Join", &rows, 0) else { return };
+        let (target, name) = targets[i].clone();
+        self.send_saying(
+            "players/cmd/set_members",
+            json!({ "target_player": target, "player_ids_to_add": [player.id] }),
+            "Cannot join it",
+            format!("{} joined {name}", player.name),
+        );
+    }
+
+    pub fn leave_group(self: &Rc<Self>, player: &Player) {
+        if !self.live.borrow().can_leave(player) {
+            return self.report(&format!("{} is not in a group", player.name));
+        }
+        let done = format!("{} left the group", player.name);
+        self.send_saying("players/cmd/ungroup", json!({ "player_id": player.id }), "Cannot leave the group", done);
+    }
+
+    /// Asks which players are in the group of `player`, whether it leads it or joined it.
+    pub fn group_dialog(self: &Rc<Self>, player: &Player) {
+        let (leader, ids, rows) = {
+            let live = self.live.borrow();
+            let leader = live.leader(player);
+            let (ids, rows): (Vec<_>, Vec<_>) = live
+                .group_candidates(leader)
+                .into_iter()
+                .map(|p| {
+                    let ticked = leader.members.contains(&p.id);
+                    // Ticking one that is with others takes it from them, so it says so.
+                    let label = if ticked { p.name.clone() } else { live.brief(p) };
+                    (p.id.clone(), Tick { label, ticked, fixed: leader.fixed_members.contains(&p.id) })
+                })
+                .unzip();
+            (leader.clone(), ids, rows)
+        };
+        if rows.is_empty() {
+            let message = format!("There are no players that can play together with {}.", leader.name);
+            return super::dialogs::message(&self.frame, message, crate::APP_NAME);
+        }
+        let Some(ticked) = some_of(&self.frame, &format!("Play together with {}", leader.name), &rows) else { return };
         let pick = |wanted: bool| -> Vec<&String> {
-            let changed = names.iter().zip(&rows).zip(&ticked).filter(|((_, row), now)| row.ticked != **now);
+            let changed = ids.iter().zip(&rows).zip(&ticked).filter(|((_, row), now)| row.ticked != **now);
             changed.filter(|(_, now)| **now == wanted).map(|((id, _), _)| id).collect()
         };
         let (add, remove) = (pick(true), pick(false));
         if !add.is_empty() || !remove.is_empty() {
-            let args = json!({ "target_player": player.id, "player_ids_to_add": add, "player_ids_to_remove": remove });
-            self.send("players/cmd/set_members", args, "Cannot group them");
+            let args = json!({ "target_player": leader.id, "player_ids_to_add": add, "player_ids_to_remove": remove });
+            self.send_saying("players/cmd/set_members", args, "Cannot group them", "Group changed".into());
         }
     }
 
@@ -238,27 +287,52 @@ impl App {
             return self.report("Nothing to move");
         };
         let here = self.here_id();
-        let live = self.live.borrow();
-        let others: Vec<(String, String)> = live
-            .shown(here.as_deref())
-            .into_iter()
-            .filter(|p| live.leader(p).id != live.leader(player).id)
-            .map(|p| (p.id.clone(), p.name.clone()))
-            .collect();
-        drop(live);
-        if others.is_empty() {
+        let (targets, rows): (Vec<_>, Vec<_>) = {
+            let live = self.live.borrow();
+            let others = live.movable_to(player, here.as_deref()).into_iter();
+            others.map(|p| ((p.id.clone(), p.name.clone()), live.brief(p))).unzip()
+        };
+        if rows.is_empty() {
             return self.report("There is no other player");
         }
-        let names: Vec<String> = others.iter().map(|(_, name)| name.clone()).collect();
-        let Some(i) = one_of(&self.frame, "Move the music", "Move it &to:", "&Move", &names, 0) else { return };
-        let (target, name) = others[i].clone();
-        self.send(
+        let Some(i) = one_of(&self.frame, "Move the music", "Move it &to:", "&Move", &rows, 0) else { return };
+        let (target, name) = &targets[i];
+        self.move_music(&from, target, name);
+    }
+
+    /// Asks which player's music should go on playing on `player`.
+    pub fn bring_dialog(self: &Rc<Self>, player: &Player) {
+        let (queues, rows): (Vec<_>, Vec<_>) = {
+            let live = self.live.borrow();
+            live.bringable(player).into_iter().map(|(p, queue)| (queue.id.clone(), live.brief(p))).unzip()
+        };
+        if rows.is_empty() {
+            return self.report("No other player has music to bring here");
+        }
+        let title = format!("Bring the music to {}", player.name);
+        let Some(i) = one_of(&self.frame, &title, "Bring it &from:", "&Bring", &rows, 0) else { return };
+        self.move_music(&queues[i], &player.id, &player.name);
+    }
+
+    fn move_music(self: &Rc<Self>, queue: &str, target: &str, name: &str) {
+        self.send_saying(
             "player_queues/transfer",
-            json!({ "source_queue_id": from, "target_queue_id": target }),
+            json!({ "source_queue_id": queue, "target_queue_id": target }),
             "Cannot move the music",
+            format!("Moved to {name}"),
         );
-        self.select_player(&target, false);
-        self.speech.say(&format!("Moved to {name}"));
+        self.select_player(target, false);
+    }
+
+    /// Sends a command, and says `done` once the server did it.
+    fn send_saying(self: &Rc<Self>, command: &'static str, args: Value, failed: &'static str, done: String) {
+        self.ask(command, args, move |app, answer| match answer {
+            Ok(_) => app.speech.say(&done),
+            Err(e) => {
+                tracing::warn!("{command}: {e}");
+                app.report(&format!("{failed}: {e}"));
+            }
+        });
     }
 
     pub fn sleep_dialog(self: &Rc<Self>, player: &Player) {

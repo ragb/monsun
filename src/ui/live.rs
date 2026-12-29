@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 use serde_json::Value;
 
 use crate::api::Event;
-use crate::model::{Player, Queue};
+use crate::model::{PlayState, Player, Queue};
 
 #[derive(Default)]
 pub struct Live {
@@ -85,6 +85,82 @@ impl Live {
         id.and_then(|id| self.players.get(id)).unwrap_or(player)
     }
 
+    /// Whether `player` joined another one, whose music it plays.
+    pub fn follows(&self, player: &Player) -> bool {
+        self.leader(player).id != player.id
+    }
+
+    /// Whether `player` can be taken out of a group.
+    pub fn can_leave(&self, player: &Player) -> bool {
+        !player.is_permanent_group && (player.is_group() || self.follows(player))
+    }
+
+    /// The players that `player` can join, the playing ones first.
+    pub fn joinable(&self, player: &Player) -> Vec<&Player> {
+        let now = &self.leader(player).id;
+        let mut targets: Vec<&Player> = self
+            .shown(None)
+            .into_iter()
+            .filter(|p| p.id != player.id && p.id != *now && !self.follows(p) && p.can_group_with.contains(&player.id))
+            .collect();
+        targets.sort_by_key(|p| p.state != PlayState::Playing);
+        targets
+    }
+
+    /// The players that are or can be in the group that `leader` leads.
+    pub fn group_candidates(&self, leader: &Player) -> Vec<&Player> {
+        let can_add = |p: &Player| p.available && !p.is_permanent_group && leader.can_group_with.contains(&p.id);
+        let mut others: Vec<&Player> = self
+            .players
+            .values()
+            .filter(|p| p.id != leader.id && (leader.members.contains(&p.id) || can_add(p)))
+            .collect();
+        others.sort_by_key(|p| p.name.to_lowercase());
+        others
+    }
+
+    /// The players whose music can be moved to `player`, each with its queue.
+    pub fn bringable(&self, player: &Player) -> Vec<(&Player, &Queue)> {
+        if self.follows(player) {
+            return Vec::new();
+        }
+        let others = self.shown(None).into_iter().filter(|p| p.id != player.id && !self.follows(p));
+        let mut others: Vec<_> =
+            others.filter_map(|p| Some((p, self.queue_of(p).filter(|q| q.count > 0 && q.id != player.id)?))).collect();
+        others.sort_by_key(|(p, _)| p.state != PlayState::Playing);
+        others
+    }
+
+    /// The players that the music of `player` can move to.
+    pub fn movable_to(&self, player: &Player, here: Option<&str>) -> Vec<&Player> {
+        let now = &self.leader(player).id;
+        self.shown(here).into_iter().filter(|p| p.id != *now && !self.follows(p)).collect()
+    }
+
+    /// "Kitchen, playing Song by Ana, grouped with Bathroom", to choose a player by.
+    pub fn brief(&self, player: &Player) -> String {
+        let mut text = format!("{}, {}", player.name, player.state.word());
+        if player.state != PlayState::Idle
+            && let Some(playing) = player.now_playing()
+        {
+            text.push_str(&format!(" {playing}"));
+        }
+        if let Some(others) = self.grouped_with(player) {
+            text.push_str(&format!(", {others}"));
+        }
+        text
+    }
+
+    /// "grouped with Bathroom" for the player that leads, "joined to Kitchen" for one that follows.
+    fn grouped_with(&self, player: &Player) -> Option<String> {
+        if self.follows(player) {
+            return Some(format!("joined to {}", self.leader(player).name));
+        }
+        let others = player.members.iter().filter(|m| **m != player.id);
+        let others: Vec<_> = others.filter_map(|id| self.players.get(id)).map(|p| p.name.as_str()).collect();
+        (!others.is_empty()).then(|| format!("grouped with {}", others.join(", ")))
+    }
+
     /// The queue `player` plays from, or `None` while it plays something else, such as Spotify Connect.
     pub fn queue_of(&self, player: &Player) -> Option<&Queue> {
         let leader = self.leader(player);
@@ -105,7 +181,7 @@ impl Live {
         }
         let off = player.can_power && player.powered == Some(false);
         parts.push(if off { "off".into() } else { player.state.word().to_owned() });
-        if player.state != crate::model::PlayState::Idle
+        if player.state != PlayState::Idle
             && let Some(playing) = player.now_playing()
         {
             parts.push(playing);
@@ -116,13 +192,7 @@ impl Live {
         if player.muted {
             parts.push("muted".into());
         }
-        let name = |id: &String| self.players.get(id).map(|p| p.name.clone());
-        if player.is_group() {
-            let others: Vec<_> = player.members.iter().filter(|m| **m != player.id).filter_map(name).collect();
-            parts.push(format!("grouped with {}", others.join(", ")));
-        } else if let Some(leader) = player.synced_to.as_ref().or(player.active_group.as_ref()).and_then(name) {
-            parts.push(format!("following {leader}"));
-        }
+        parts.extend(self.grouped_with(player));
         parts.join(", ")
     }
 }
@@ -174,7 +244,38 @@ mod tests {
             live.describe(&live.players["k"], Some("pc"), Some("k")),
             "Kitchen, controlled now, playing, Song by Ana, volume 40%, grouped with Bathroom"
         );
-        assert_eq!(live.describe(&live.players["b"], Some("pc"), Some("k")), "Bathroom, stopped, following Kitchen");
+        assert_eq!(live.describe(&live.players["b"], Some("pc"), Some("k")), "Bathroom, stopped, joined to Kitchen");
+    }
+
+    #[test]
+    fn players_join_and_leave() {
+        let player = |id: &str, more: Value| {
+            let mut p = json!({"player_id": id, "name": id, "available": true, "playback_state": "idle",
+                "can_group_with": ["a", "b", "c", "d", "g"]});
+            p.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            p
+        };
+        let live = Live::new(
+            &json!([
+                player("a", json!({})),
+                player("b", json!({"synced_to": "c"})),
+                player("c", json!({"playback_state": "playing", "group_members": ["c", "b"]})),
+                player("d", json!({"can_group_with": []})),
+                player("g", json!({"type": "group", "group_members": ["d"], "can_group_with": []})),
+            ]),
+            &json!([{"queue_id": "a", "items": 0}, {"queue_id": "c", "items": 2}, {"queue_id": "d", "items": 1}]),
+        );
+        let ids = |players: Vec<&Player>| players.iter().map(|p| p.id.clone()).collect::<Vec<_>>();
+        let p = |id: &str| &live.players[id];
+        assert_eq!(ids(live.joinable(p("a"))), ["c"], "not b, which follows, nor d, which can't");
+        assert_eq!(ids(live.joinable(p("d"))), ["c", "a"], "the playing one first");
+        assert_eq!(ids(live.joinable(p("b"))), ["a"], "not the one it's with");
+        assert_eq!(ids(live.group_candidates(p("c"))), ["a", "b", "d"], "no permanent groups");
+        assert_eq!(["a", "b", "c", "d", "g"].map(|id| live.can_leave(p(id))), [false, true, true, false, false]);
+        assert_eq!(live.bringable(p("a")).iter().map(|(p, _)| p.id.as_str()).collect::<Vec<_>>(), ["c", "d"]);
+        assert!(live.bringable(p("b")).is_empty(), "it plays what c does");
+        assert_eq!(ids(live.movable_to(p("b"), None)), ["a", "d", "g"]);
+        assert_eq!(live.brief(p("c")), "c, playing, grouped with b");
     }
 
     #[test]

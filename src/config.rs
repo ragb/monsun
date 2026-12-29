@@ -38,6 +38,8 @@ pub struct Config {
     pub details: Details,
     /// The orders chosen for lists of music, by kind of list. The usual ones are left out.
     pub orders: BTreeMap<String, String>,
+    /// Leave out the episodes of podcasts that were played to the end.
+    pub hide_played: bool,
     /// How much the volume keys change it, in percent.
     pub volume_step: u8,
     /// How far the skip keys move in the track, in seconds.
@@ -68,6 +70,7 @@ impl Default for Config {
             announce_tracks: false,
             details: Details::default(),
             orders: BTreeMap::new(),
+            hide_played: false,
             volume_step: 5,
             skip_seconds: 10,
             global_hotkeys: false,

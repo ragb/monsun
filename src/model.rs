@@ -217,6 +217,16 @@ impl Item {
         self.provider == "library"
     }
 
+    /// Whether it's a playlist of Music Assistant's own, not one a music service has.
+    pub fn is_own_playlist(&self) -> bool {
+        self.kind == MediaType::Playlist && self.in_library() && self.sources.iter().any(|s| s.starts_with("builtin"))
+    }
+
+    /// Whether the server keeps how far it was played, and can play it faster or slower.
+    pub const fn is_spoken(&self) -> bool {
+        matches!(self.kind, MediaType::Audiobook | MediaType::PodcastEpisode)
+    }
+
     pub fn title(&self) -> String {
         if self.version.is_empty() { self.name.clone() } else { format!("{} ({})", self.name, self.version) }
     }
@@ -278,6 +288,10 @@ impl Position {
         .max(0.0)
     }
 
+    pub const fn speed(&self) -> f64 {
+        self.speed
+    }
+
     pub fn jump(seconds: f64) -> Self {
         Self { seconds, at: Some(now()), speed: 1.0 }
     }
@@ -289,6 +303,8 @@ pub struct Player {
     pub name: String,
     pub available: bool,
     pub hidden: bool,
+    /// A group somebody set up for good, not a speaker that others joined.
+    pub is_permanent_group: bool,
     pub state: PlayState,
     pub powered: Option<bool>,
     pub can_power: bool,
@@ -330,6 +346,7 @@ impl Player {
             id,
             available: flag(v, "available") && v.get("enabled").and_then(Value::as_bool).unwrap_or(true),
             hidden: flag(v, "hide_in_ui"),
+            is_permanent_group: some_text(v, "type").is_some_and(|t| t == "group"),
             state: PlayState::parse(v, "playback_state"),
             powered: v.get("powered").and_then(Value::as_bool),
             can_power: some_text(v, "power_control").is_some_and(|c| c != "none"),

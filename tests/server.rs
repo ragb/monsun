@@ -5,7 +5,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use monsun::library::{Entry, Source};
+use monsun::library::{Entry, Query, Source};
 use monsun::model::{Item, MediaType, PlayState, Player, Queue, QueueItem};
 use monsun::order::Order;
 use monsun::player::{self, LocalPlayer, Settings, Status};
@@ -75,15 +75,20 @@ fn sign_in_browse_and_play() {
         };
 
         // Browsing: every place opens, and what it holds opens too.
-        // And comes in every order offered for it, with the same rows.
+        // And comes in every order offered for it, with the same rows, or filtered.
         let list = async |source: &Source| {
             let read = async |order| {
-                let listing = library::list(&client, source, order, 0).await;
+                let listing = library::list(&client, source, &Query::sorted(order), 0, library::PAGE).await;
                 listing.unwrap_or_else(|e| panic!("{source:?} {order:?}: {e}"))
             };
             let usual = read(source.orders().first().copied().unwrap_or(Order::Own)).await;
             for order in source.orders() {
                 assert_eq!(read(*order).await.entries.len(), usual.entries.len(), "{source:?} {order:?}");
+            }
+            if source.filters() {
+                let query = Query { filter: "nothing has this".into(), ..Query::sorted(source.orders().first().copied().unwrap_or(Order::Own)) };
+                let left = library::list(&client, source, &query, 0, library::PAGE).await;
+                assert_eq!(left.unwrap_or_else(|e| panic!("{source:?}: {e}")).entries, [], "{source:?}");
             }
             usual
         };

@@ -8,9 +8,13 @@ use serde_json::{Value, json};
 use wxdragon::prelude::*;
 
 use super::App;
+use super::choosers::one_of;
 use super::commands as id;
-use crate::model::QueueItem;
+use crate::model::{Item, QueueItem};
 use crate::rows::Rows;
+
+/// How fast podcasts and audiobooks can play. The server takes 0.5 to 3.
+const SPEEDS: [f64; 11] = [0.5, 0.75, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0];
 
 pub struct QueuePage {
     pub panel: Panel,
@@ -232,9 +236,25 @@ impl App {
     }
 
     pub fn clear_queue(self: &Rc<Self>) {
-        if super::dialogs::confirm(&self.frame, "Take everything out of the queue and stop?", "Clear the queue") {
+        if self.confirm("Take everything out of the queue and stop?", "Clear the queue") {
             self.queue_command("player_queues/clear", Value::Null, "Cannot clear the queue");
         }
+    }
+
+    /// Asks how fast to play the podcast or audiobook that's on.
+    pub fn choose_speed(self: &Rc<Self>) {
+        let queue = self.queue_id().and_then(|q| self.live.borrow().queues.get(&q).cloned());
+        let Some(queue) = queue.filter(|q| q.current.as_ref().is_some_and(Item::is_spoken)) else {
+            return self.report("Only podcasts and audiobooks can play faster or slower");
+        };
+        let now = queue.position.speed();
+        let words = |speed: f64| if speed == 1.0 { "Normal".to_owned() } else { format!("{speed} times") };
+        let rows: Vec<String> = SPEEDS.iter().map(|s| words(*s)).collect();
+        let start = SPEEDS.iter().position(|s| *s >= now).unwrap_or(SPEEDS.len() - 1);
+        let Some(chosen) = one_of(&self.frame, "Speed", "&Speed:", "&OK", &rows, start) else { return };
+        let args = json!({ "queue_id": queue.id, "speed": SPEEDS[chosen] });
+        self.send("player_queues/set_playback_speed", args, "Cannot change the speed");
+        self.report(&format!("Speed: {}", rows[chosen]));
     }
 
     pub fn save_queue(self: &Rc<Self>) {

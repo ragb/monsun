@@ -38,6 +38,20 @@ played last, whichever make sense for it. Each kind of list remembers its order.
 go back to their own order when you open them again; until then, playing from them follows the order
 you see. Search results, recommendations and the like stay as the server ranks them.
 
+`Ctrl+Shift+F` filters the open list: type some text and only the rows with it stay. `Enter` goes to
+the list, and `Escape` brings all the rows back. It works in the library, inside artists, albums,
+playlists and podcasts, and in a music provider's folders.
+
+Typing the start of a name goes to it. Long lists of artists, albums and tracks are read as you go,
+and a letter goes to the right place in them even when that part wasn't read yet.
+
+In your playlists, `Alt+Up` and `Alt+Down` move a track, as in the queue. `Delete` on a playlist
+deletes it, or takes it out of the library if a music service has it, and the ones made in Music
+Assistant can be renamed from the context menu.
+
+Podcast episodes and audiobooks can be marked as played or unplayed in the Item menu, View > Hide
+played episodes leaves out the ones you heard, and Playback > Speed plays them faster or slower.
+
 The button, or `Ctrl+4`, opens the player's controls: position, volume, mute, shuffle and repeat.
 `Escape` closes them. The status bar shows the connection and what this computer's player is doing.
 
@@ -55,13 +69,25 @@ Every command is in the menus with its key, and items have a context menu. The m
 | `Ctrl+Shift+Enter` | Plays it next |
 | `Ctrl+F` | Searches |
 | `Ctrl+Shift+S` | Sorts the list |
+| `Ctrl+Shift+F` | Filters the list |
 | `F7`, `F8`, `F9` | Previous track, play or pause, next track |
 | `Ctrl+Up`, `Ctrl+Down`, `Ctrl+M` | Volume and mute |
 | `Ctrl+T` | Says what's playing |
 | `Ctrl+P` | Controls the next player |
+| `Ctrl+J` | Joins another player, to play the same together |
+| `Ctrl+G` | Chooses which players are in the group |
 
 Closing the window hides it in the notification area, and the music goes on. The player lives inside
 the app: File > Exit (`Ctrl+Q`) stops it and takes it off the server.
+
+### Players
+
+`Ctrl+3` lists the players. `Enter` chooses the one that play, volume and the rest go to. The Players
+menu and the context menu are about the row you are on or, outside that list, the player you control:
+
+- **Join another player** plays along with it. **Leave** goes back to playing alone, and the others go on.
+- **Players in the group** ticks all who play together, whichever of them you start from.
+- **Move the music to another player** goes on playing there, and **Bring the music here** is the reverse.
 
 ### Global hotkeys
 

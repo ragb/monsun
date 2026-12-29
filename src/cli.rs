@@ -17,6 +17,14 @@ pub struct Args {
     pub forget: bool,
 }
 
+impl Args {
+    /// What the program was started with. Ends it here on `--help` or a mistake.
+    pub fn read() -> Self {
+        crate::platform::attach_console();
+        Self::parse()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

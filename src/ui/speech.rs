@@ -6,33 +6,14 @@ use live_region::{Priority, announce_with_priority, set_live_region};
 use prismer::{Backend, Features, Prism};
 use wxdragon::prelude::*;
 
+use crate::platform;
+
 pub struct Speech {
     /// An unseen label that announcements are made through while the app is in front.
     label: StaticText,
     /// Speaks from the background, where a window's announcements go unheard.
     prism: Option<&'static Prism>,
     reader: RefCell<Option<Backend<'static>>>,
-}
-
-#[cfg(windows)]
-fn in_front() -> bool {
-    use windows_sys::Win32::System::Threading::GetCurrentProcessId;
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetForegroundWindow, GetWindowThreadProcessId,
-    };
-    let mut process = 0;
-    // SAFETY: plain queries; a null window is not in any process.
-    unsafe {
-        let window = GetForegroundWindow();
-        !window.is_null()
-            && GetWindowThreadProcessId(window, &mut process) != 0
-            && process == GetCurrentProcessId()
-    }
-}
-
-#[cfg(target_os = "macos")]
-fn in_front() -> bool {
-    crate::macos::is_active()
 }
 
 impl Speech {
@@ -51,7 +32,7 @@ impl Speech {
 
     /// Says `text` now. Without a screen reader running, nothing is said.
     pub fn say(&self, text: &str) {
-        if in_front() {
+        if platform::is_active() {
             announce_with_priority(self.label, text, Priority::High);
         } else {
             self.say_in_background(text, true);
@@ -60,7 +41,7 @@ impl Speech {
 
     /// Says `text` once what's being said has finished.
     pub fn say_after(&self, text: &str) {
-        if in_front() {
+        if platform::is_active() {
             announce_with_priority(self.label, text, Priority::Medium);
         } else {
             self.say_in_background(text, false);

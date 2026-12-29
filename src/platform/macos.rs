@@ -1,8 +1,8 @@
-//! What macOS's own windows have to answer for the app: whether it's in front, where the focus
-//! is, and which dialogs are open. Everything here runs on the UI thread.
+//! What macOS does its own way. What's about windows runs on the UI thread.
 
-pub mod hotkeys;
-pub mod tray;
+mod hotkeys;
+pub mod instance;
+mod tray;
 
 use std::ffi::c_void;
 
@@ -10,6 +10,13 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{MainThreadMarker, msg_send, sel};
 use objc2_app_kit::{NSApplication, NSPanel, NSView, NSWindow, NSWindowStyleMask};
+use wxdragon::prelude::Frame;
+
+pub use hotkeys::GlobalHotkeys;
+pub use tray::Tray;
+
+/// A program started from a terminal already writes to it.
+pub fn attach_console() {}
 
 fn app() -> Option<Retained<NSApplication>> {
     MainThreadMarker::new().map(NSApplication::sharedApplication)
@@ -19,6 +26,14 @@ fn app() -> Option<Retained<NSApplication>> {
 pub fn is_active() -> bool {
     app().is_some_and(|app| app.isActive())
 }
+
+/// Makes this app the one in front, which showing a window doesn't.
+pub fn activate() {
+    wxdragon::app::activate_app();
+}
+
+/// The window takes the app bundle's icon.
+pub fn set_window_icon(_frame: &Frame) {}
 
 /// Whether the focus is on the view `handle` (a widget's [`get_handle`]) or inside it. A text
 /// field's focus is on the editor it puts inside itself while it's being typed in.

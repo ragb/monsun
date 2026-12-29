@@ -20,20 +20,15 @@ mod queue;
 mod settings;
 mod sign_in;
 mod speech;
-mod tray;
 
 use std::cell::{Cell, RefCell};
 use std::future::Future;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-#[cfg(target_os = "macos")]
-use crate::macos::hotkeys::GlobalHotkeys;
 use anyhow::{Result, anyhow};
 use sendspin::audio::AppliedControls;
 use serde_json::{Value, json};
-#[cfg(windows)]
-use wx_utils::global_hotkeys::GlobalHotkeys;
 use wx_utils::shortcuts::KeyChord;
 use wx_utils::tasks::{sleep, spawn_for};
 use wx_utils::tray::Visibility;
@@ -45,6 +40,7 @@ use crate::config::{self, Config};
 use crate::i18n;
 use crate::instance::{Ask, Instance};
 use crate::model::PlayState;
+use crate::platform::{self, GlobalHotkeys, Tray};
 use crate::player::{self, LocalPlayer, Status};
 use crate::rows::Rows;
 use crate::secrets;
@@ -57,7 +53,6 @@ use music::MusicPage;
 use players::PlayersPage;
 use queue::QueuePage;
 use speech::Speech;
-use tray::Tray;
 
 thread_local! {
     static APP: RefCell<Option<Rc<App>>> = const { RefCell::new(None) };
@@ -203,7 +198,7 @@ impl App {
                 maximized: config.maximized,
             },
         );
-        icon::set_window_icon(&frame);
+        platform::set_window_icon(&frame);
 
         let panel = Panel::builder(&frame).build();
         let rows = Rows {
@@ -429,10 +424,9 @@ impl App {
         }
     }
 
-    /// Brings the app to the front. On macOS, raising a window doesn't make the app active.
+    /// Brings the app to the front.
     fn come_forward(&self) {
-        #[cfg(target_os = "macos")]
-        wxdragon::app::activate_app();
+        platform::activate();
         self.visibility.come_forward();
     }
 
@@ -444,7 +438,7 @@ impl App {
             // Hidden along with the window; it answers only when shown.
             self.visibility.come_forward();
         }
-        if dialogs::close_all() {
+        if platform::close_dialogs() {
             let weak = Rc::downgrade(self);
             spawn_for(&self.frame, async move {
                 sleep(Duration::from_millis(100)).await;
@@ -704,7 +698,7 @@ impl App {
                 self.report(tr!(
                     "The sign-in has expired. Sign in again from the File menu."
                 ));
-                if self.frame.is_shown() && !dialogs::any_open() {
+                if self.frame.is_shown() && !platform::dialogs_open() {
                     self.sign_in();
                 } else if let Some(tray) = &*self.tray.borrow() {
                     tray.balloon(tr!(
@@ -1162,47 +1156,4 @@ impl App {
             self.now.button.set_focus();
         }
     }
-}
-
-#[cfg(windows)]
-mod icon {
-    use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
-    use windows_sys::Win32::UI::Controls::LoadIconWithScaleDown;
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetSystemMetrics, HICON, ICON_BIG, ICON_SMALL, SM_CXICON, SM_CXSMICON, SM_CYICON,
-        SM_CYSMICON, SendMessageW, WM_SETICON,
-    };
-    use wxdragon::prelude::*;
-
-    /// The icon's resource ID, set in `build.rs`.
-    const ICON_ID: usize = 1;
-
-    /// Gives the window the program's icon: title bar, taskbar, Alt+Tab.
-    pub fn set_window_icon(frame: &Frame) {
-        let window = frame.get_handle();
-        // SAFETY: plain Win32 calls on our own window and module; the icons live as long as the program.
-        unsafe {
-            let module = GetModuleHandleW(std::ptr::null());
-            for (kind, width, height) in [
-                (ICON_SMALL, SM_CXSMICON, SM_CYSMICON),
-                (ICON_BIG, SM_CXICON, SM_CYICON),
-            ] {
-                let mut icon: HICON = std::ptr::null_mut();
-                let size = (GetSystemMetrics(width), GetSystemMetrics(height));
-                let loaded =
-                    LoadIconWithScaleDown(module, ICON_ID as *const u16, size.0, size.1, &mut icon);
-                if loaded == 0 && !icon.is_null() {
-                    SendMessageW(window, WM_SETICON, kind as usize, icon as isize);
-                }
-            }
-        }
-    }
-}
-
-/// On macOS the window takes the app bundle's icon.
-#[cfg(not(windows))]
-mod icon {
-    use wxdragon::prelude::*;
-
-    pub fn set_window_icon(_frame: &Frame) {}
 }

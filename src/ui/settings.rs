@@ -16,18 +16,18 @@ use crate::i18n::{Language, Marked};
 use crate::player::output_devices;
 use crate::rows::{self, Details};
 
-#[cfg(windows)]
-const TRAY_LABEL: Marked =
-    mark!("Keep &running in the notification area when the window is closed or minimized");
-#[cfg(not(windows))]
-const TRAY_LABEL: Marked =
-    mark!("Keep &running in the menu bar when the window is closed or minimized");
+const TRAY_LABEL: Marked = if cfg!(windows) {
+    mark!("Keep &running in the notification area when the window is closed or minimized")
+} else {
+    mark!("Keep &running in the menu bar when the window is closed or minimized")
+};
 const HOTKEYS_LABEL: Marked =
     mark!("Use &global hotkeys, which control the music from any program");
-#[cfg(windows)]
-const START_LABEL: Marked = mark!("&Start Monsun when I sign in to Windows");
-#[cfg(not(windows))]
-const START_LABEL: Marked = mark!("&Start Monsun when I log in");
+const START_LABEL: Marked = if cfg!(windows) {
+    mark!("&Start Monsun when I sign in to Windows")
+} else {
+    mark!("&Start Monsun when I log in")
+};
 const HERE_LABEL: Marked = mark!("Use this &computer as a player");
 const NAME_LABEL: Marked = mark!("Player &name:");
 

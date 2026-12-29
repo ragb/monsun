@@ -406,7 +406,7 @@ async fn connect_and_play(
         })
         .build();
     // A device holds nothing to let go of on macOS.
-    #[cfg_attr(target_os = "macos", allow(clippy::drop_non_drop))]
+    #[allow(clippy::drop_non_drop)]
     drop(device);
 
     let connecting = async {

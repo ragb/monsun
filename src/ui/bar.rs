@@ -12,6 +12,7 @@ use wxdragon::prelude::*;
 use super::App;
 use super::commands::{self, self as id};
 use crate::model::{PlayState, Repeat};
+use crate::platform;
 
 /// How long a slider rests before its value is sent, so holding an arrow key sends one.
 const SETTLE: Duration = Duration::from_millis(250);
@@ -72,23 +73,6 @@ pub struct Bar {
     rows: RefCell<Vec<(String, String)>>,
     length: Cell<f64>,
     volume_moved: Cell<Option<Instant>>,
-}
-
-#[cfg(windows)]
-fn has_focus(widget: &impl WxWidget) -> bool {
-    use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetFocus;
-    use windows_sys::Win32::UI::WindowsAndMessaging::IsChild;
-    let window = widget.get_handle();
-    // SAFETY: queries about windows of this thread.
-    unsafe {
-        let focus = GetFocus();
-        !focus.is_null() && (focus == window || IsChild(window, focus) != 0)
-    }
-}
-
-#[cfg(target_os = "macos")]
-fn has_focus(widget: &impl WxWidget) -> bool {
-    crate::macos::has_focus_within(widget.get_handle())
 }
 
 impl Bar {
@@ -486,7 +470,7 @@ impl App {
         let Some(bar) = self.bar.borrow().clone() else {
             return;
         };
-        if has_focus(&bar.position) || bar.position.is_editing() {
+        if platform::has_focus_within(bar.position.get_handle()) || bar.position.is_editing() {
             return;
         }
         let (position, length) = self.position().unwrap_or((0.0, None));

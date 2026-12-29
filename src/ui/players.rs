@@ -250,7 +250,7 @@ impl App {
             return self.report("There is no other player");
         }
         let names: Vec<String> = others.iter().map(|(_, name)| name.clone()).collect();
-        let Some(i) = one_of(&self.frame, "Move the music", "Move it &to:", "&Move", &names) else { return };
+        let Some(i) = one_of(&self.frame, "Move the music", "Move it &to:", "&Move", &names, 0) else { return };
         let (target, name) = others[i].clone();
         self.send(
             "player_queues/transfer",

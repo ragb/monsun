@@ -3,6 +3,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use quiet_list::{QuietList, Select};
 use wx_utils::form::Form;
 use wx_utils::{add_ok_cancel_footer, build_ok_cancel_buttons};
 use wxdragon::prelude::*;
@@ -12,8 +13,10 @@ use super::hotkeys::Hotkeys;
 use crate::autostart;
 use crate::config::Config;
 use crate::player::output_devices;
+use crate::rows::{self, Details};
 
 const TRAY_LABEL: &str = "Keep &running in the notification area when the window is closed or minimized";
+const HOTKEYS_LABEL: &str = "Use &global hotkeys, which control the music from any program";
 const START_LABEL: &str = "&Start Monsun when I sign in to Windows";
 const HERE_LABEL: &str = "Use this &computer as a player";
 const NAME_LABEL: &str = "Player &name:";
@@ -61,6 +64,108 @@ impl Device {
     }
 }
 
+/// The details rows of music have, to show, hide and put in order.
+struct DetailList {
+    list: QuietList<&'static str>,
+    details: RefCell<Details>,
+    say: Box<dyn Fn(&str)>,
+}
+
+impl DetailList {
+    fn new(form: &Form<Panel>, panel: &Panel, details: &Details, say: impl Fn(&str) + 'static) -> Rc<Self> {
+        let label = StaticText::builder(panel).with_label("Details after the &name:").build();
+        let list = QuietList::new(panel, "Details after the name");
+        let gap = wx_utils::dialog_padding(panel);
+        let sizer = form.sizer();
+        sizer.add(&label, 0, SizerFlag::Left | SizerFlag::Right | SizerFlag::Top, gap);
+        sizer.add(&list, 1, SizerFlag::Expand | SizerFlag::All, gap);
+        let row = BoxSizer::builder(Orientation::Horizontal).build();
+        let button = |label: &str| {
+            let button = Button::builder(panel).with_label(label).build();
+            row.add(&button, 0, SizerFlag::Right, gap);
+            button
+        };
+        let toggle = button("&Show or hide");
+        let up = button("Move &up");
+        let down = button("Move &down");
+        let reset = button("&Reset");
+        sizer.add_sizer(&row, 0, SizerFlag::Left | SizerFlag::Right | SizerFlag::Bottom, gap);
+
+        let this = Rc::new(Self { list, details: RefCell::new(details.clone()), say: Box::new(say) });
+        this.show(Select::Start);
+        let weak = Rc::downgrade(&this);
+        let run = move |act: fn(&Self)| {
+            let weak = weak.clone();
+            move || {
+                if let Some(this) = weak.upgrade() {
+                    act(&this);
+                }
+            }
+        };
+        let click = |button: &Button, act: fn(&Self)| {
+            let act = run(act);
+            button.on_click(move |_| act());
+        };
+        click(&toggle, Self::toggle);
+        click(&up, |this| this.shift(-1));
+        click(&down, |this| this.shift(1));
+        click(&reset, |this| {
+            this.details.replace(Details::default());
+            this.show(Select::Start);
+            (this.say)("Reset");
+        });
+        this.list.on_space(run(Self::toggle));
+        this.list.on_activate(run(Self::toggle));
+        let (up, down) = (run(|this| this.shift(-1)), run(|this| this.shift(1)));
+        this.list.on_key_down(move |event| {
+            let WindowEventData::Keyboard(key) = event else { return false };
+            if !key.alt_down() || key.control_down() || key.shift_down() {
+                return false;
+            }
+            match key.get_key_code() {
+                Some(WXK_UP) => up(),
+                Some(WXK_DOWN) => down(),
+                _ => return false,
+            }
+            true
+        });
+        this
+    }
+
+    fn show(&self, select: Select<&'static str>) {
+        let row = |c: &rows::Choice| {
+            let state = if c.shown { "shown" } else { "hidden" };
+            (c.detail.name(), format!("{}: {state}", c.detail.name()))
+        };
+        let rows = self.details.borrow().0.iter().map(row).collect();
+        self.list.update_labelled(rows, select);
+    }
+
+    fn toggle(&self) {
+        let Some(row) = self.list.selected_index() else { return };
+        let shown = {
+            let choice = &mut self.details.borrow_mut().0[row];
+            choice.shown = !choice.shown;
+            choice.shown
+        };
+        self.show(Select::Keep);
+        (self.say)(if shown { "Shown" } else { "Hidden" });
+    }
+
+    fn shift(&self, by: isize) {
+        let Some(row) = self.list.selected_index() else { return };
+        let to = row.checked_add_signed(by).filter(|to| *to < self.list.len());
+        let Some(to) = to else { return (self.say)("Cannot move further") };
+        self.details.borrow_mut().0.swap(row, to);
+        self.show(Select::Keep);
+        (self.say)(&format!("Moved to {}", to + 1));
+    }
+
+    fn chosen(&self) -> Details {
+        self.details.borrow().clone()
+    }
+}
+
 /// Asked once, after the first sign-in. Cancelling keeps the defaults.
 pub fn first_run(parent: &Frame, config: &mut Config) {
     let dialog = Dialog::builder(parent, "Welcome to Monsun").build();
@@ -74,6 +179,8 @@ pub fn first_run(parent: &Frame, config: &mut Config) {
     start.set_value(autostart::is_enabled());
     let tray = form.check_box(TRAY_LABEL);
     tray.set_value(config.keep_in_tray);
+    let hotkeys = form.check_box(HOTKEYS_LABEL);
+    hotkeys.set_value(config.global_hotkeys);
     let (ok, cancel) = build_ok_cancel_buttons(&dialog, "&Finish");
     add_ok_cancel_footer(form.sizer(), ok, cancel);
     dialog.set_sizer_and_fit(form.sizer(), true);
@@ -88,17 +195,19 @@ pub fn first_run(parent: &Frame, config: &mut Config) {
         keep_name(config, &name.get_value());
         config.output_device = device.chosen();
         config.keep_in_tray = tray.get_value();
+        config.global_hotkeys = hotkeys.get_value();
         save_autostart(&dialog, start.get_value());
     }
     dialog.destroy();
 }
 
 /// Shows the preferences and returns whether they're to be kept. `edit_hotkeys` lets the user
-/// change the hotkeys, over the dialog it's given.
+/// change the hotkeys, over the dialog it's given. `say` speaks through the screen reader.
 pub fn show(
     parent: &Frame,
     config: &mut Config,
     edit_hotkeys: impl Fn(&Dialog, &Hotkeys) -> Option<Hotkeys> + Clone + 'static,
+    say: impl Fn(&str) + 'static,
 ) -> bool {
     let dialog = Dialog::builder(parent, "Preferences").build();
     // Not the name every dialog has: see `dialogs::shortcuts`.
@@ -129,14 +238,8 @@ pub fn show(
     let skip = spin(&general.0, "S&kip back and forward this far, in seconds:", 1, 300, config.skip_seconds.into());
     add(general);
 
-    let lists = tab("Lists");
-    lists.0.add(|p| StaticText::builder(p).with_label("After the name, rows of music say:").build());
-    let mut details = config.details.clone();
-    let boxes = details.choices().map(|(label, on)| {
-        let check = lists.0.check_box(label);
-        check.set_value(*on);
-        check
-    });
+    let lists = tab("Item details");
+    let details = DetailList::new(&lists.0, &lists.1, &config.details, say);
     add(lists);
 
     let computer = tab("This computer");
@@ -151,14 +254,18 @@ pub fn show(
 
     let hotkeys = Rc::new(RefCell::new(Hotkeys(config.hotkeys.clone())));
     let keys = tab("Global hotkeys");
+    let use_keys = keys.0.check_box(HOTKEYS_LABEL);
+    use_keys.set_value(config.global_hotkeys);
     keys.0.add(|p| {
-        let text = "Global hotkeys work in every program. One set is for this computer's player, the other for \
+        let text = "One set is for this computer's player, the other for \
                     the player selected in Monsun.";
         let text = StaticText::builder(p).with_label(text).build();
         text.wrap(p.from_dip_int(420));
         text
     });
     let change = keys.0.add(|p| Button::builder(p).with_label("Change &hotkeys…").build());
+    change.enable(config.global_hotkeys);
+    use_keys.on_toggled(move |_| change.enable(use_keys.get_value()));
     let edited = Rc::clone(&hotkeys);
     change.on_click(move |_| {
         let current = edited.borrow().clone();
@@ -193,11 +300,10 @@ pub fn show(
         config.static_delay_ms = delay.value().clamp(0, 5000) as u16;
         config.announce_tracks = announce.get_value();
         config.keep_in_tray = tray.get_value();
-        for ((_, on), check) in config.details.choices().into_iter().zip(&boxes) {
-            *on = check.get_value();
-        }
+        config.details = details.chosen();
         config.volume_step = step.value().clamp(1, 25) as u8;
         config.skip_seconds = skip.value().clamp(1, 300) as u16;
+        config.global_hotkeys = use_keys.get_value();
         config.hotkeys = hotkeys.borrow().0.clone();
         save_autostart(&dialog, start.get_value());
     }

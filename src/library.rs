@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 
 use crate::api::{ApiError, Client};
 use crate::model::{Item, MediaType};
+use crate::order::Order;
 use crate::rows::Rows;
 
 /// Rows asked for at a time.
@@ -174,8 +175,8 @@ fn items(value: &Value) -> Vec<Entry> {
     Item::parse_list(value).into_iter().map(Entry::Item).collect()
 }
 
-/// Reads a page of `source`, starting at row `offset`.
-pub async fn list(client: &Client, source: &Source, offset: usize) -> Result<Listing, ApiError> {
+/// Reads a page of `source` sorted in `order`, starting at row `offset`.
+pub async fn list(client: &Client, source: &Source, order: Order, offset: usize) -> Result<Listing, ApiError> {
     // The arguments that name an item, with any others.
     let of = |item: &Item, more: Value| {
         let mut args = json!({ "item_id": item.item_id, "provider_instance_id_or_domain": item.provider });
@@ -185,6 +186,9 @@ pub async fn list(client: &Client, source: &Source, offset: usize) -> Result<Lis
         args
     };
     let page = json!({ "limit": PAGE, "offset": offset });
+    // The same for lists that can be sorted.
+    let mut sorted = page.clone();
+    order.ask(source, &mut sorted);
     Ok(match source {
         Source::Home => Listing::whole(home()),
         Source::Discover => {
@@ -197,7 +201,7 @@ pub async fn list(client: &Client, source: &Source, offset: usize) -> Result<Lis
         }
         Source::Library { kind, favorites } => {
             let Some(name) = collection(*kind) else { return Ok(Listing::default()) };
-            let mut args = page;
+            let mut args = sorted;
             if *favorites {
                 args["favorite"] = true.into();
             }
@@ -231,7 +235,7 @@ pub async fn list(client: &Client, source: &Source, offset: usize) -> Result<Lis
         }
         Source::Inside(item) => match item.kind {
             MediaType::Artist => {
-                let albums = client.call("music/artists/artist_albums", of(item, page)).await?;
+                let albums = client.call("music/artists/artist_albums", of(item, sorted)).await?;
                 let mut listing = Listing::page(&albums, offset);
                 if offset == 0 {
                     let links = [
@@ -243,12 +247,12 @@ pub async fn list(client: &Client, source: &Source, offset: usize) -> Result<Lis
                 }
                 listing
             }
-            MediaType::Album => Listing::page(&client.call("music/albums/album_tracks", of(item, page)).await?, offset),
+            MediaType::Album => Listing::page(&client.call("music/albums/album_tracks", of(item, sorted)).await?, offset),
             MediaType::Playlist => {
-                Listing::page(&client.call("music/playlists/playlist_tracks", of(item, page)).await?, offset)
+                Listing::page(&client.call("music/playlists/playlist_tracks", of(item, sorted)).await?, offset)
             }
             MediaType::Podcast => {
-                Listing::page(&client.call("music/podcasts/podcast_episodes", of(item, page)).await?, offset)
+                Listing::page(&client.call("music/podcasts/podcast_episodes", of(item, sorted)).await?, offset)
             }
             MediaType::Genre => {
                 Listing::whole(parse_rows(&client.call("music/genres/overview", of(item, json!({}))).await?, false))
@@ -256,7 +260,7 @@ pub async fn list(client: &Client, source: &Source, offset: usize) -> Result<Lis
             _ => Listing::default(),
         },
         Source::ArtistTracks(item) => {
-            Listing::page(&client.call("music/artists/artist_tracks", of(item, page)).await?, offset)
+            Listing::page(&client.call("music/artists/artist_tracks", of(item, sorted)).await?, offset)
         }
         Source::TopTracks(item) => {
             Listing::whole(items(&client.call("music/artists/top_tracks", of(item, json!({}))).await?))

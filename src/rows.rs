@@ -1,4 +1,4 @@
-//! What the rows of music say: the name first, then the details the user wants.
+//! What the rows of music say: the name first, then the details the user wants, in their order.
 
 use std::collections::HashMap;
 
@@ -7,59 +7,94 @@ use serde_json::Value;
 
 use crate::model::{Item, MediaType, QueueItem, duration};
 
-/// Which details rows have, in the order they're said.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-#[allow(clippy::struct_excessive_bools)]
-pub struct Details {
-    pub artist: bool,
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Detail {
+    Artist,
     /// Only in lists that mix them.
-    pub kind: bool,
-    pub album: bool,
-    pub number: bool,
-    pub year: bool,
-    pub length: bool,
-    pub source: bool,
-    pub quality: bool,
-    pub progress: bool,
-    pub favorite: bool,
-    pub library: bool,
+    Kind,
+    Album,
+    Number,
+    Year,
+    Length,
+    Source,
+    Quality,
+    Progress,
+    Favorite,
+    Library,
 }
 
-impl Default for Details {
-    fn default() -> Self {
-        Self {
-            artist: true,
-            kind: true,
-            album: true,
-            number: false,
-            year: true,
-            length: true,
-            source: false,
-            quality: false,
-            progress: true,
-            favorite: true,
-            library: false,
+impl Detail {
+    /// What the preferences call it.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Artist => "Artist",
+            Self::Kind => "Kind, where they are mixed",
+            Self::Album => "Album",
+            Self::Number => "Track number",
+            Self::Year => "Year",
+            Self::Length => "Length",
+            Self::Source => "Source",
+            Self::Quality => "Sound quality",
+            Self::Progress => "How much was played",
+            Self::Favorite => "Favorite",
+            Self::Library => "In the library",
         }
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Choice {
+    pub detail: Detail,
+    pub shown: bool,
+}
+
+/// Every detail, in the order rows say them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "Value")]
+pub struct Details(pub Vec<Choice>);
+
+impl Default for Details {
+    fn default() -> Self {
+        use Detail::{Album, Artist, Favorite, Kind, Length, Library, Number, Progress, Quality, Source, Year};
+        let all = [Artist, Kind, Album, Number, Year, Length, Source, Quality, Progress, Favorite, Library];
+        let shown = |detail| !matches!(detail, Number | Source | Quality | Library);
+        Self(all.map(|detail| Choice { detail, shown: shown(detail) }).into())
+    }
+}
+
+impl From<Value> for Details {
+    /// Reads what it can: settings from another version must not fail as a whole. The first
+    /// version had no order, just `{"artist": true}`.
+    fn from(saved: Value) -> Self {
+        let read = |detail: &Value, shown: &Value| {
+            Some(Choice { detail: Detail::deserialize(detail).ok()?, shown: shown.as_bool()? })
+        };
+        let default = Self::default().0;
+        let mut choices: Vec<Choice> = match &saved {
+            Value::Array(list) => list.iter().filter_map(|c| read(c.get("detail")?, c.get("shown")?)).collect(),
+            Value::Object(map) => {
+                let known: Vec<Choice> = map.iter().filter_map(|(name, on)| read(&name.as_str().into(), on)).collect();
+                default.iter().filter_map(|d| known.iter().find(|c| c.detail == d.detail).copied()).collect()
+            }
+            _ => Vec::new(),
+        };
+        let mut once = Vec::new();
+        choices.retain(|c| {
+            !once.contains(&c.detail) && {
+                once.push(c.detail);
+                true
+            }
+        });
+        // Those it doesn't have come last.
+        choices.extend(default.into_iter().filter(|d| !once.contains(&d.detail)));
+        Self(choices)
+    }
+}
+
 impl Details {
-    /// Each detail with what the preferences call it.
-    pub fn choices(&mut self) -> [(&'static str, &mut bool); 11] {
-        [
-            ("&Artist", &mut self.artist),
-            ("&Kind, such as album or track, in lists that mix them", &mut self.kind),
-            ("Al&bum", &mut self.album),
-            ("Track &number", &mut self.number),
-            ("&Year", &mut self.year),
-            ("&Length", &mut self.length),
-            ("&Source, such as Spotify or local files", &mut self.source),
-            ("Sound &quality", &mut self.quality),
-            ("How much was &played, of podcasts and audiobooks", &mut self.progress),
-            ("Whether it's a &favorite", &mut self.favorite),
-            ("Whether it's in the l&ibrary", &mut self.library),
-        ]
+    fn shows(&self, detail: Detail) -> bool {
+        self.0.iter().any(|c| c.detail == detail && c.shown)
     }
 }
 
@@ -104,37 +139,40 @@ impl Rows {
     /// The item as a line in a list: what tells rows apart first, details after.
     /// `mixed` lists say what each row is.
     pub fn item(&self, item: &Item, mixed: bool) -> String {
-        let show = &self.details;
         let mut parts = vec![item.title()];
-        let mut add = |wanted: bool, part: Option<String>| parts.extend(part.filter(|_| wanted));
-        let track = item.kind == MediaType::Track;
-        add(show.artist, Some(item.artist_names()).filter(|a| !a.is_empty()));
-        add(show.kind && mixed && item.kind != MediaType::Folder, Some(item.kind.word().to_owned()));
-        add(show.album && track, item.album.as_ref().map(|a| a.name.clone()));
-        add(show.number && track, item.number());
-        add(show.year, item.year.map(|y| y.to_string()));
-        add(show.length, item.seconds.map(duration));
-        add(show.source && item.kind != MediaType::Folder, self.source(item));
-        add(show.quality && track, item.quality.clone());
-        let progress = || {
-            if item.fully_played {
-                Some("played".to_owned())
-            } else {
-                item.resume_seconds.map(|at| format!("played up to {}", duration(at)))
-            }
-        };
-        add(show.progress, progress());
-        add(show.favorite && item.favorite, Some("favorite".into()));
-        add(show.library && item.in_library(), Some("in the library".into()));
+        let shown = self.details.0.iter().filter(|c| c.shown);
+        parts.extend(shown.filter_map(|c| self.detail(c.detail, item, mixed)));
         // Always: it won't play.
-        add(!item.available, Some("unavailable".into()));
+        if !item.available {
+            parts.push("unavailable".into());
+        }
         parts.join(", ")
+    }
+
+    /// What `detail` is for `item`, if it has it.
+    fn detail(&self, detail: Detail, item: &Item, mixed: bool) -> Option<String> {
+        let track = item.kind == MediaType::Track;
+        let folder = item.kind == MediaType::Folder;
+        match detail {
+            Detail::Artist => Some(item.artist_names()).filter(|a| !a.is_empty()),
+            Detail::Kind => (mixed && !folder).then(|| item.kind.word().to_owned()),
+            Detail::Album => item.album.as_ref().filter(|_| track).map(|a| a.name.clone()),
+            Detail::Number => item.number().filter(|_| track),
+            Detail::Year => item.year.map(|y| y.to_string()),
+            Detail::Length => item.seconds.map(duration),
+            Detail::Source => self.source(item).filter(|_| !folder),
+            Detail::Quality => item.quality.clone().filter(|_| track),
+            Detail::Progress if item.fully_played => Some("played".into()),
+            Detail::Progress => item.resume_seconds.map(|at| format!("played up to {}", duration(at))),
+            Detail::Favorite => item.favorite.then(|| "favorite".into()),
+            Detail::Library => item.in_library().then(|| "in the library".into()),
+        }
     }
 
     pub fn queue_item(&self, item: &QueueItem) -> String {
         let mut label = match &item.media {
             Some(media) => self.item(media, false),
-            None => match item.seconds.filter(|_| self.details.length) {
+            None => match item.seconds.filter(|_| self.details.shows(Detail::Length)) {
                 Some(seconds) => format!("{}, {}", item.name, duration(seconds)),
                 None => item.name.clone(),
             },
@@ -172,7 +210,10 @@ mod tests {
     fn a_track_reads_name_first() {
         let rows = Rows::default();
         assert_eq!(rows.item(&track(), false), "So What (Live), Miles Davis, Kind of Blue, 9 min 5 sec, favorite");
-        assert_eq!(rows.item(&track(), true), "So What (Live), Miles Davis, track, Kind of Blue, 9 min 5 sec, favorite");
+        assert_eq!(
+            rows.item(&track(), true),
+            "So What (Live), Miles Davis, track, Kind of Blue, 9 min 5 sec, favorite"
+        );
     }
 
     #[test]
@@ -182,18 +223,43 @@ mod tests {
             {"instance_id": "spotify--a", "domain": "spotify", "name": "Spotify"},
             {"instance_id": "files--b", "domain": "filesystem_local", "name": "Local files"},
         ]));
-        for (_, wanted) in rows.details.choices() {
-            *wanted = !*wanted;
+        for choice in &mut rows.details.0 {
+            choice.shown = !choice.shown;
         }
         assert_eq!(
             rows.item(&track(), true),
             "So What (Live), disc 2 track 1, Spotify and Local files, FLAC 96 kHz 24 bit, in the library"
         );
+        rows.details.0.reverse();
+        assert_eq!(
+            rows.item(&track(), true),
+            "So What (Live), in the library, FLAC 96 kHz 24 bit, Spotify and Local files, disc 2 track 1"
+        );
+    }
+
+    #[test]
+    fn saved_details_keep_their_order_and_survive_other_versions() {
+        let mut details = Details::default();
+        details.0.swap(0, 6);
+        let saved = serde_json::to_value(&details).unwrap();
+        assert_eq!(serde_json::from_value::<Details>(saved).unwrap(), details);
+
+        // As the first version saved it, without an order.
+        let old: Details = serde_json::from_value(json!({"source": true, "artist": false, "new": true})).unwrap();
+        assert!(old.shows(Detail::Source) && !old.shows(Detail::Artist) && old.shows(Detail::Album));
+        assert_eq!(old.0.len(), Details::default().0.len());
+
+        let odd: Details =
+            serde_json::from_value(json!([{"detail": "mood", "shown": true}, {"detail": "year", "shown": false}, 3]))
+                .unwrap();
+        assert_eq!(odd.0[0], Choice { detail: Detail::Year, shown: false });
+        assert_eq!(odd.0.len(), Details::default().0.len());
+        assert_eq!(serde_json::from_value::<Details>(json!("?")).unwrap(), Details::default());
     }
 
     #[test]
     fn an_item_outside_the_library_names_its_provider() {
-        let mut rows = Rows { details: Details { source: true, ..Details::default() }, ..Rows::default() };
+        let mut rows = Rows { details: json!([{"detail": "source", "shown": true}]).into(), ..Rows::default() };
         let item = Item::parse(&json!({"name": "X", "media_type": "album", "provider": "qobuz"})).unwrap();
         assert_eq!(rows.item(&item, false), "X, qobuz", "the ID, while the name isn't known");
         rows.read_sources(&json!([{"instance_id": "qobuz--1", "domain": "qobuz", "name": "Qobuz"}]));

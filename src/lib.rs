@@ -14,6 +14,7 @@ pub mod instance;
 pub mod library;
 pub mod logging;
 pub mod model;
+pub mod order;
 pub mod player;
 pub mod rows;
 pub mod secrets;

@@ -173,7 +173,7 @@ fn quality(format: &Value) -> Option<((bool, i64, i64), String)> {
 
 impl Item {
     pub fn parse(v: &Value) -> Option<Self> {
-        let name = some_text(v, "name").or_else(|| some_text(v, "title"))?;
+        let name = some_text(v, "name").or_else(|| some_text(v, "title"))?.trim().to_owned();
         let nested = v.get("artists").and_then(Value::as_array);
         let mappings = || v.get("provider_mappings").and_then(Value::as_array).into_iter().flatten();
         let best = mappings().filter_map(|m| quality(m.get("audio_format")?)).max_by_key(|(rank, _)| *rank);

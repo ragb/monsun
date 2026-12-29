@@ -11,7 +11,7 @@ wx_utils::seq_ids!(6100 =>
     PLAY_PAUSE, STOP, PREVIOUS, NEXT, REWIND, FORWARD, VOLUME_UP, VOLUME_DOWN, MUTE, WHATS_PLAYING,
     SELECT_PLAYER, NEXT_PLAYER, GROUP, UNGROUP, TRANSFER, POWER, SLEEP_TIMER, _PLAY_HERE,
     PAGE_MUSIC, PAGE_QUEUE, PAGE_PLAYERS, NEXT_PANE,
-    OPEN_LOGS, ABOUT, HOME, PLAYER_WINDOW,
+    OPEN_LOGS, ABOUT, HOME, PLAYER_WINDOW, SORT,
 );
 
 /// Puts "Sign in" at the top of the File menu or, when `user` is signed in, "Sign out".
@@ -101,6 +101,7 @@ pub fn menu_bar() -> MenuBar {
         .append_separator()
         .append_item(SEARCH, "&Search\tCtrl+F", "")
         .append_item(BACK, "&Back\tAlt+Left", "Back to where you were. Backspace in the list")
+        .append_item(SORT, "S&ort by…\tCtrl+Shift+S", "The order of the list")
         .append_item(REFRESH, "&Refresh\tF5", "")
         .append_item(NEXT_PANE, "Move to the next &area\tF6", "The list, and what's playing")
         .build();

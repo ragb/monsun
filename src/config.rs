@@ -36,10 +36,14 @@ pub struct Config {
     pub announce_tracks: bool,
     /// What rows of music say.
     pub details: Details,
+    /// The orders chosen for lists of music, by kind of list. The usual ones are left out.
+    pub orders: BTreeMap<String, String>,
     /// How much the volume keys change it, in percent.
     pub volume_step: u8,
     /// How far the skip keys move in the track, in seconds.
     pub skip_seconds: u16,
+    /// Whether there are hotkeys that work in every program.
+    pub global_hotkeys: bool,
     /// Hotkeys the user changed, by action. An empty chord means none.
     pub hotkeys: BTreeMap<String, String>,
     pub window: Option<[i32; 4]>,
@@ -63,8 +67,10 @@ impl Default for Config {
             keep_in_tray: true,
             announce_tracks: false,
             details: Details::default(),
+            orders: BTreeMap::new(),
             volume_step: 5,
             skip_seconds: 10,
+            global_hotkeys: false,
             hotkeys: BTreeMap::new(),
             window: None,
             maximized: false,
@@ -146,7 +152,7 @@ mod tests {
     fn settings_from_other_versions_load() {
         let config: Config = serde_json::from_str(r#"{"server_url": "http://x", "from_the_future": 1}"#).unwrap();
         assert_eq!(config.server_url, "http://x");
-        assert!(config.player_enabled && config.keep_in_tray);
+        assert!(config.player_enabled && config.keep_in_tray && !config.global_hotkeys);
         let text = serde_json::to_string(&config).unwrap();
         assert_eq!(serde_json::from_str::<Config>(&text).unwrap(), config);
     }

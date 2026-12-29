@@ -13,6 +13,7 @@ use super::choosers::one_of;
 use super::commands as id;
 use crate::library::{self, Entry, Listing, Part, Source};
 use crate::model::{Item, MediaType};
+use crate::order::Order;
 use crate::rows::Rows;
 
 /// Rows from the end at which the next page is read.
@@ -35,6 +36,7 @@ const SEARCH_KINDS: [(&str, Option<MediaType>); 9] = [
 struct View {
     title: String,
     source: Source,
+    order: Order,
     listing: Listing,
     /// The row the user was on.
     row: Option<String>,
@@ -49,6 +51,8 @@ pub enum Open {
     Instead,
     /// The same list again.
     Again,
+    /// The same list in another order.
+    Sorted,
 }
 
 pub struct MusicPage {
@@ -259,7 +263,7 @@ impl MusicPage {
         self.next_opening();
         self.history.borrow_mut().clear();
         let listing = Listing::whole(library::home());
-        self.show(View { title: HOME_TITLE.into(), source: Source::Home, listing, row: None }, Select::Start);
+        self.show(View { title: HOME_TITLE.into(), source: Source::Home, order: Order::Own, listing, row: None }, Select::Start);
     }
 
     /// F6 and Tab stop here first while the search field is there.
@@ -357,12 +361,25 @@ impl App {
     }
 
     pub fn open(self: &Rc<Self>, source: Source, title: &str, how: Open) {
+        let order = self.order_of(&source);
+        self.open_in(source, order, title, how);
+    }
+
+    /// The order the user chose for lists like `source`, or the usual one.
+    fn order_of(&self, source: &Source) -> Order {
+        let orders = source.orders();
+        let config = self.config.borrow();
+        let chosen = source.order_key().and_then(|key| Order::from_id(config.orders.get(&key)?));
+        chosen.filter(|o| orders.contains(o)).or_else(|| orders.first().copied()).unwrap_or(Order::Own)
+    }
+
+    fn open_in(self: &Rc<Self>, source: Source, order: Order, title: &str, how: Open) {
         let Some(client) = self.client() else { return self.report("Not connected") };
         let opening = self.music.next_opening();
         self.status(&format!("Loading {title}…"));
         let title = title.to_owned();
         let work = async move {
-            let listing = library::list(&client, &source, 0).await;
+            let listing = library::list(&client, &source, order, 0).await;
             (source, listing)
         };
         self.work(work, move |app, (source, listing)| {
@@ -376,7 +393,7 @@ impl App {
             };
             let select = match how {
                 Open::Again => Select::Keep,
-                Open::Inside | Open::Instead => Select::Start,
+                Open::Inside | Open::Instead | Open::Sorted => Select::Start,
             };
             let row = page.list.selected();
             if let (Open::Inside, Some(view)) = (how, page.view.take()) {
@@ -389,7 +406,14 @@ impl App {
                 1 => format!("{title}: 1 item"),
                 _ => format!("{title}: {count}{more} items"),
             };
-            page.show(View { title, source, listing, row: None }, select);
+            // The usual order goes without saying, unless it was just asked for.
+            let usual = source.orders().first().is_none_or(|usual| *usual == order);
+            let summary = if count > 1 && (!usual || how == Open::Sorted) {
+                format!("{summary}, {}", order.sorted())
+            } else {
+                summary
+            };
+            page.show(View { title, source, order, listing, row: None }, select);
             if count > 0 && page.in_search() && page.showing(|s| matches!(s, Source::Search { .. })) {
                 // Found something, so on to it. Otherwise the user can change what they typed.
                 page.list.set_focus();
@@ -406,15 +430,15 @@ impl App {
     fn load_more(self: &Rc<Self>) {
         let page = &self.music;
         let near_end = page.list.selected_index().is_some_and(|i| i + AHEAD >= page.list.len());
-        let next = page.view.borrow().as_ref().and_then(|v| Some((v.source.clone(), v.listing.next?)));
-        let (true, false, Some((source, offset)), Some(client)) =
+        let next = page.view.borrow().as_ref().and_then(|v| Some((v.source.clone(), v.order, v.listing.next?)));
+        let (true, false, Some((source, order, offset)), Some(client)) =
             (near_end, page.loading_more.get(), next, self.client())
         else {
             return;
         };
         page.loading_more.set(true);
         let opening = page.openings.get();
-        let work = async move { library::list(&client, &source, offset).await };
+        let work = async move { library::list(&client, &source, order, offset).await };
         self.work(work, move |app, listing| {
             let page = &app.music;
             page.loading_more.set(false);
@@ -447,10 +471,39 @@ impl App {
     }
 
     pub fn refresh_music(self: &Rc<Self>) {
-        let view = self.music.view.borrow().as_ref().map(|v| (v.source.clone(), v.title.clone()));
-        if let Some((source, title)) = view.filter(|(source, _)| *source != Source::Home) {
-            self.open(source, &title, Open::Again);
+        let view = self.music.view.borrow().as_ref().map(|v| (v.source.clone(), v.order, v.title.clone()));
+        if let Some((source, order, title)) = view.filter(|(source, ..)| *source != Source::Home) {
+            self.open_in(source, order, &title, Open::Again);
         }
+    }
+
+    /// Asks what order the open list should have, and remembers it for lists like it.
+    pub fn sort_music(self: &Rc<Self>) {
+        let view = self.music.view.borrow().as_ref().map(|v| (v.source.clone(), v.order, v.title.clone()));
+        let orders = view.as_ref().map_or(&[][..], |(source, ..)| source.orders());
+        let Some((source, order, title)) = view.filter(|_| self.pages.open() == MUSIC && !orders.is_empty()) else {
+            return self.report("This list can't be sorted");
+        };
+        let rows: Vec<_> = orders.iter().map(|o| o.label().to_owned()).collect();
+        let now = orders.iter().position(|o| *o == order).unwrap_or(0);
+        let Some(chosen) = one_of(&self.frame, &format!("Sort {title}"), "Sort &by:", "&Sort", &rows, now) else {
+            return;
+        };
+        let chosen = orders[chosen];
+        if chosen == order {
+            return;
+        }
+        if let Some(key) = source.order_key() {
+            let mut config = self.config.borrow_mut();
+            if chosen == orders[0] {
+                config.orders.remove(&key);
+            } else {
+                config.orders.insert(key, chosen.id().to_owned());
+            }
+            drop(config);
+            self.save();
+        }
+        self.open_in(source, chosen, &title, Open::Sorted);
     }
 
     /// Enter: goes into what has something inside, and plays the rest.
@@ -466,9 +519,14 @@ impl App {
             Some(Entry::Item(item)) if item.kind.opens() => self.open_item(&item),
             Some(Entry::Item(item)) => {
                 // A track in an album or playlist goes on with the ones after it.
-                let whole = self.music.view.borrow().as_ref().and_then(|v| v.source.plays_on().cloned());
+                let whole = self.music.view.borrow().as_ref().and_then(|v| {
+                    let mut args = json!({ "start_item": item.item_id });
+                    // In the order the user sees.
+                    v.order.ask(&v.source, &mut args);
+                    Some((v.source.plays_on()?.clone(), args))
+                });
                 match whole {
-                    Some(whole) => self.play_media(&whole, None, json!({ "start_item": item.item_id }), &item.name),
+                    Some((whole, args)) => self.play_media(&whole, None, args, &item.name),
                     None => self.play_media(&item, None, Value::Null, &item.name),
                 }
             }
@@ -565,7 +623,7 @@ impl App {
             let mut rows = vec!["New playlist…".to_owned()];
             rows.extend(playlists.iter().map(Item::title));
             let title = format!("Add {} to a playlist", item.name);
-            let Some(chosen) = one_of(&app.frame, &title, "&Playlist:", "&Add", &rows) else { return };
+            let Some(chosen) = one_of(&app.frame, &title, "&Playlist:", "&Add", &rows, 0) else { return };
             let add = move |app: &Rc<Self>, playlist: &Item| {
                 let args = json!({ "db_playlist_id": playlist.item_id, "uris": [item.uri] });
                 app.change("music/playlists/add_playlist_tracks", args, "Added to the playlist");

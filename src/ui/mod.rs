@@ -473,6 +473,7 @@ impl App {
             config.set_up = true;
             self.config.replace(config);
             self.save();
+            self.use_new_hotkeys();
         }
         self.disconnect();
         self.connect(Account { url: signed_in.url, token: signed_in.token });
@@ -723,7 +724,13 @@ impl App {
             app.register_hotkeys();
             changed
         };
-        if !settings::show(&self.frame, &mut edited, edit_hotkeys) {
+        let app = Rc::downgrade(self);
+        let say = move |text: &str| {
+            if let Some(app) = app.upgrade() {
+                app.speech.say(text);
+            }
+        };
+        if !settings::show(&self.frame, &mut edited, edit_hotkeys, say) {
             return;
         }
         {
@@ -738,6 +745,7 @@ impl App {
             config.details.clone_from(&edited.details);
             config.volume_step = edited.volume_step;
             config.skip_seconds = edited.skip_seconds;
+            config.global_hotkeys = edited.global_hotkeys;
             config.hotkeys.clone_from(&edited.hotkeys);
         }
         self.save();
@@ -750,7 +758,7 @@ impl App {
             self.music.reword();
             self.queue.reword();
         }
-        if before.hotkeys != edited.hotkeys {
+        if (before.global_hotkeys, &before.hotkeys) != (edited.global_hotkeys, &edited.hotkeys) {
             self.use_new_hotkeys();
         }
         self.refresh();
@@ -761,7 +769,13 @@ impl App {
     fn register_hotkeys(self: &Rc<Self>) -> Vec<KeyChord> {
         // The old ones go first, or they'd be in the way.
         self.hotkeys.take();
-        let bindings = Hotkeys(self.config.borrow().hotkeys.clone()).bindings();
+        let bindings = {
+            let config = self.config.borrow();
+            if !config.global_hotkeys {
+                return Vec::new();
+            }
+            Hotkeys(config.hotkeys.clone()).bindings()
+        };
         let (registered, failed) = GlobalHotkeys::register(bindings, |hotkey: Hotkey| {
             post_to_ui(move || with_app(|app| app.hotkey(hotkey)));
         });
@@ -894,6 +908,7 @@ impl App {
             // From the queue and the players, to the music as it was left.
             id::BACK if self.pages.open() != MUSIC => self.show_page(MUSIC),
             id::BACK => self.go_back(),
+            id::SORT => self.sort_music(),
             id::REFRESH if self.pages.open() == MUSIC => self.refresh_music(),
             id::REFRESH => self.reload_queue(),
             id::NEXT_PLAYER => self.select_next_player(),

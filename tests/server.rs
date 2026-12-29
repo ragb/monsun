@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use monsun::library::{Entry, Source};
 use monsun::model::{Item, MediaType, PlayState, Player, Queue, QueueItem};
+use monsun::order::Order;
 use monsun::player::{self, LocalPlayer, Settings, Status};
 use monsun::session::{Session, Update};
 use monsun::{api, auth, library};
@@ -74,7 +75,18 @@ fn sign_in_browse_and_play() {
         };
 
         // Browsing: every place opens, and what it holds opens too.
-        let list = async |source: &Source| library::list(&client, source, 0).await.unwrap_or_else(|e| panic!("{source:?}: {e}"));
+        // And comes in every order offered for it, with the same rows.
+        let list = async |source: &Source| {
+            let read = async |order| {
+                let listing = library::list(&client, source, order, 0).await;
+                listing.unwrap_or_else(|e| panic!("{source:?} {order:?}: {e}"))
+            };
+            let usual = read(source.orders().first().copied().unwrap_or(Order::Own)).await;
+            for order in source.orders() {
+                assert_eq!(read(*order).await.entries.len(), usual.entries.len(), "{source:?} {order:?}");
+            }
+            usual
+        };
         let of_kind = async |kind| {
             let listing = list(&Source::Library { kind, favorites: false }).await;
             let items: Vec<Item> = listing.entries.iter().filter_map(Entry::item).cloned().collect();

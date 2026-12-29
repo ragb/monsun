@@ -4,8 +4,15 @@ use wx_utils::form::Form;
 use wx_utils::{add_ok_cancel_footer, build_ok_cancel_buttons};
 use wxdragon::prelude::*;
 
-/// Asks for one of `rows` and returns its place in them.
-pub fn one_of(parent: &Frame, title: &str, label: &str, ok_label: &str, rows: &[String]) -> Option<usize> {
+/// Asks for one of `rows`, starting on the one at `start`, and returns its place in them.
+pub fn one_of(
+    parent: &Frame,
+    title: &str,
+    label: &str,
+    ok_label: &str,
+    rows: &[String],
+    start: usize,
+) -> Option<usize> {
     let dialog = Dialog::builder(parent, title).build();
     let form = Form::new(dialog);
     let list = form.labeled_above(label, true, |p| {
@@ -13,7 +20,7 @@ pub fn one_of(parent: &Frame, title: &str, label: &str, ok_label: &str, rows: &[
         ListBox::builder(p).with_choices(rows.to_vec()).with_size(size).build()
     });
     if !rows.is_empty() {
-        list.set_selection(0, true);
+        list.set_selection(start as u32, true);
     }
     let (ok, cancel) = build_ok_cancel_buttons(&dialog, ok_label);
     add_ok_cancel_footer(form.sizer(), ok, cancel);

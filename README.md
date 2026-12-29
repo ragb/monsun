@@ -33,6 +33,11 @@ everything there is to open: Discover, Search, Artists, Albums and so on, with t
 players at the end. `Enter` goes in and `Backspace` goes back. The search field is only there while
 you search.
 
+`Ctrl+Shift+S` sorts the open list: the library by name, artist, year, length, or what was added or
+played last, whichever make sense for it. Each kind of list remembers its order. Albums and playlists
+go back to their own order when you open them again; until then, playing from them follows the order
+you see. Search results, recommendations and the like stay as the server ranks them.
+
 The button, or `Ctrl+4`, opens the player's controls: position, volume, mute, shuffle and repeat.
 `Escape` closes them. The status bar shows the connection and what this computer's player is doing.
 
@@ -49,6 +54,7 @@ Every command is in the menus with its key, and items have a context menu. The m
 | `Shift+Enter` | Adds it to the queue |
 | `Ctrl+Shift+Enter` | Plays it next |
 | `Ctrl+F` | Searches |
+| `Ctrl+Shift+S` | Sorts the list |
 | `F7`, `F8`, `F9` | Previous track, play or pause, next track |
 | `Ctrl+Up`, `Ctrl+Down`, `Ctrl+M` | Volume and mute |
 | `Ctrl+T` | Says what's playing |
@@ -59,7 +65,8 @@ the app: File > Exit (`Ctrl+Q`) stops it and takes it off the server.
 
 ### Global hotkeys
 
-These work in every program, on this computer's player:
+These work in every program, on this computer's player. They are off until you turn them on, at the
+first start or in the preferences:
 
 | Key | Does |
 | --- | --- |
@@ -79,10 +86,11 @@ the app.
 
 - **General**: start with Windows (hidden in the notification area), keep running there when the
   window is closed, say new tracks, and how far the volume and skip keys go.
-- **Lists**: what each row of music says after its name, such as the artist, the length, the source
-  it comes from or its sound quality.
+- **Item details**: what is said of each song, album and so on after its name, such as the artist, the length, the source
+  it comes from or its sound quality. `Space` shows or hides one, and `Alt+Up` and `Alt+Down` put
+  them in order.
 - **This computer**: whether it's a player, its name, its sound output, and a delay to make up for.
-- **Global hotkeys**: change them.
+- **Global hotkeys**: turn them on or off, and change them.
 
 ## Files
 
@@ -102,7 +110,7 @@ for the installer.
 
 ```
 cargo build --release
-powershell -File installer\package.ps1
+powershell -ExecutionPolicy Bypass -File installer\package.ps1
 ```
 
 The installer goes to `dist\`. `cargo test` runs the unit tests; `tests/server.rs` also runs

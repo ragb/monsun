@@ -2,6 +2,7 @@
 //! is, and which dialogs are open. Everything here runs on the UI thread.
 
 pub mod hotkeys;
+pub mod tray;
 
 use std::ffi::c_void;
 

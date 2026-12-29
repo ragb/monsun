@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.91"
 description = "Accessible native Music Assistant client and Sendspin player for Windows and macOS"
+license = "MIT"
 publish = false
 default-run = "monsun"
 

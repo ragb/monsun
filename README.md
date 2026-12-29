@@ -92,3 +92,7 @@ The installer's texts are in `installer/monsun.nsi`, and the macOS permission te
 | `installer` | Packaging for both systems |
 
 Run `cargo fmt` and `cargo clippy --all-targets` before committing.
+
+## License
+
+[MIT](LICENSE)

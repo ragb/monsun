@@ -1,6 +1,8 @@
 //! What macOS's own windows have to answer for the app: whether it's in front, where the focus
 //! is, and which dialogs are open. Everything here runs on the UI thread.
 
+pub mod hotkeys;
+
 use std::ffi::c_void;
 
 use objc2::rc::Retained;

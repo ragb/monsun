@@ -28,6 +28,9 @@ use std::time::{Duration, Instant};
 use anyhow::{Result, anyhow};
 use sendspin::audio::AppliedControls;
 use serde_json::{Value, json};
+#[cfg(target_os = "macos")]
+use crate::macos::hotkeys::GlobalHotkeys;
+#[cfg(windows)]
 use wx_utils::global_hotkeys::GlobalHotkeys;
 use wx_utils::shortcuts::KeyChord;
 use wx_utils::tasks::{sleep, spawn_for};

@@ -530,6 +530,9 @@ pub struct Queue {
     pub shuffle: bool,
     pub repeat: Repeat,
     pub autoplay: bool,
+    pub crossfade: bool,
+    /// Whether crossfade can be turned on with the way the player plays now.
+    pub can_crossfade: bool,
     pub current_index: Option<usize>,
     pub current_item_id: Option<String>,
     pub current: Option<Item>,
@@ -553,6 +556,12 @@ impl Queue {
                 _ => Repeat::Off,
             },
             autoplay: flag(v, "autoplay_enabled") || flag(v, "dont_stop_the_music_enabled"),
+            crossfade: flag(v, "crossfade_enabled"),
+            // A server that doesn't say whether it's on has no command for it either.
+            can_crossfade: v.get("crossfade_enabled").is_some()
+                && v.get("crossfade_available")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(true),
             current_index: v
                 .get("current_index")
                 .and_then(Value::as_u64)
@@ -582,6 +591,73 @@ impl Queue {
             ..Position::jump(seconds)
         };
     }
+}
+
+/// How a queue goes from one track to the next when crossfade is on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fade {
+    /// The way set for all queues.
+    Global,
+    Standard,
+    Smart,
+}
+
+impl Fade {
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Global => "global",
+            Self::Standard => "standard_crossfade",
+            Self::Smart => "smart_crossfade",
+        }
+    }
+
+    fn from_id(id: &str) -> Option<Self> {
+        [Self::Global, Self::Standard, Self::Smart]
+            .into_iter()
+            .find(|fade| fade.id() == id)
+    }
+
+    /// The way set in the settings of a queue, or in those for all queues.
+    pub fn parse(config: &Value) -> Option<Self> {
+        Self::from_id(setting(config, "crossfade_mode")?.get("value")?.as_str()?)
+    }
+
+    /// The ways to choose from, in the settings of a queue. Smart isn't there if the server can't do it.
+    pub fn choices(config: &Value) -> Vec<Self> {
+        setting(config, "crossfade_mode")
+            .and_then(|entry| entry.get("options")?.as_array())
+            .into_iter()
+            .flatten()
+            .filter(|option| !flag(option, "disabled"))
+            .filter_map(|option| Self::from_id(option.get("value")?.as_str()?))
+            .collect()
+    }
+}
+
+/// The length of a standard crossfade, in seconds, in the settings for all queues.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FadeLength {
+    pub seconds: i32,
+    pub min: i32,
+    pub max: i32,
+}
+
+impl FadeLength {
+    pub fn parse(config: &Value) -> Option<Self> {
+        let entry = setting(config, "crossfade_duration")?;
+        let whole = |v: &Value| v.as_i64().and_then(|n| i32::try_from(n).ok());
+        let range = entry.get("range")?;
+        Some(Self {
+            seconds: whole(entry.get("value")?)?,
+            min: whole(range.get(0)?)?,
+            max: whole(range.get(1)?)?,
+        })
+    }
+}
+
+/// One setting in what the server's `config/…/get` commands answer.
+fn setting<'a>(config: &'a Value, key: &str) -> Option<&'a Value> {
+    config.get("values")?.get(key)
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -627,6 +703,41 @@ mod tests {
         assert_eq!(item.kind, MediaType::Other);
         assert_eq!(item.title(), "X");
         assert!(Item::parse(&json!({"name": null})).is_none());
+    }
+
+    #[test]
+    fn crossfade_can_be_turned_on_only_where_the_server_says_so() {
+        let queue = |more: Value| {
+            let mut queue = json!({"queue_id": "a"});
+            queue
+                .as_object_mut()
+                .unwrap()
+                .extend(more.as_object().unwrap().clone());
+            Queue::parse(&queue).unwrap()
+        };
+        assert!(!queue(json!({})).can_crossfade);
+        assert!(queue(json!({"crossfade_enabled": false})).can_crossfade);
+        let on = queue(json!({"crossfade_enabled": true, "crossfade_available": false}));
+        assert!(on.crossfade && !on.can_crossfade);
+    }
+
+    #[test]
+    fn crossfade_settings_are_read() {
+        let config = json!({"values": {
+            "crossfade_mode": {"value": "global", "options": [
+                {"value": "standard_crossfade", "disabled": false},
+                {"value": "smart_crossfade", "disabled": true},
+                {"value": "global", "disabled": false},
+                {"value": "something_new", "disabled": false},
+            ]},
+            "crossfade_duration": {"value": 8, "range": [3, 15]},
+        }});
+        assert_eq!(Fade::parse(&config), Some(Fade::Global));
+        assert_eq!(Fade::choices(&config), [Fade::Standard, Fade::Global]);
+        let length = FadeLength::parse(&config).unwrap();
+        assert_eq!((length.seconds, length.min, length.max), (8, 3, 15));
+        assert_eq!(Fade::parse(&json!({})), None);
+        assert_eq!(FadeLength::parse(&json!({"values": {}})), None);
     }
 
     #[test]

@@ -167,7 +167,7 @@ Enquanto algo toca:
 | `Ctrl+T` | Diz o que está tocando |
 
 `Ctrl+4`, ou o botão abaixo da lista, abre os controles do reprodutor: reprodutor, posição, volume, silenciar,
-ordem aleatória, repetir e um botão para adicionar o que está tocando aos favoritos. `Escape` fecha os
+ordem aleatória, repetir, transição gradual e um botão para adicionar o que está tocando aos favoritos. `Escape` fecha os
 controles.
 
 A música vai para o reprodutor que você controla, que pode não ser este computador. Veja
@@ -184,6 +184,16 @@ A música vai para o reprodutor que você controla, que pode não ser este compu
 
 O menu Fila também tem a ordem aleatória (`Ctrl+H`), a repetição, continuar com músicas parecidas no fim, salvar
 a fila como playlist e esvaziá-la.
+
+A **Transição gradual**, no mesmo menu, liga cada faixa à próxima sem corte. Ela vale para o reprodutor que você
+controla, e fica desativada se ele não conseguir fazê-la. Em **Configurações da transição gradual** você escolhe como
+ela é feita:
+
+- **Padrão** abaixa uma faixa enquanto a próxima entra, durante o tempo que você escolher. A duração é a mesma para
+  todos os reprodutores, e só aparece se a sua conta puder mudar as configurações do servidor.
+- **Inteligente** segue o ritmo da música. Só aparece se o seu servidor conseguir fazê-la.
+
+Mudar a forma da transição interrompe a música desse reprodutor por um momento.
 
 ## Reprodutores
 

@@ -69,6 +69,7 @@ pub struct Bar {
     mute: CheckBox,
     shuffle: CheckBox,
     repeat: Choice,
+    crossfade: CheckBox,
     /// The players in the choice: IDs and names.
     rows: RefCell<Vec<(String, String)>>,
     length: Cell<f64>,
@@ -151,7 +152,13 @@ impl Bar {
             .with_choices(Repeat::ALL.iter().map(|r| r.label().to_owned()).collect())
             .with_selection(Some(0))
             .build();
-        options.add(&repeat, 0, SizerFlag::AlignCenterVertical, 0);
+        options.add(
+            &repeat,
+            0,
+            SizerFlag::AlignCenterVertical | SizerFlag::Right,
+            gap * 2,
+        );
+        let crossfade = check(tr!("Crossf&ade"));
 
         for row in [&first, &second, &buttons] {
             sizer.add_sizer(row, 0, SizerFlag::Expand | SizerFlag::All, gap);
@@ -173,6 +180,7 @@ impl Bar {
             mute,
             shuffle,
             repeat,
+            crossfade,
             rows: RefCell::default(),
             length: Cell::new(1.0),
             volume_moved: Cell::new(None),
@@ -214,6 +222,9 @@ impl Bar {
         let weak = Rc::downgrade(app);
         bar.shuffle
             .on_toggled(move |_| with(&weak, |app| app.command(id::SHUFFLE)));
+        let weak = Rc::downgrade(app);
+        bar.crossfade
+            .on_toggled(move |_| with(&weak, |app| app.command(id::CROSSFADE)));
         let weak = Rc::downgrade(app);
         let repeat = bar.repeat;
         bar.repeat.on_selection_changed(move |_| {
@@ -430,6 +441,15 @@ impl App {
         if bar.repeat.get_selection() != Some(repeat_row) {
             bar.repeat.set_selection(repeat_row);
         }
+        let (crossfade, can_change) = queue.map_or((false, false), |q| {
+            (q.crossfade, q.crossfade || q.can_crossfade)
+        });
+        if bar.crossfade.get_value() != crossfade {
+            bar.crossfade.set_value(crossfade);
+        }
+        if bar.crossfade.is_enabled() != can_change {
+            bar.crossfade.enable(can_change);
+        }
         drop(live);
         self.refresh_position();
     }
@@ -451,7 +471,15 @@ impl App {
             },
             true,
         );
-        menu.check_item(id::AUTOPLAY, queue.is_some_and(|q| q.autoplay));
+        menu.check_item(id::AUTOPLAY, queue.as_ref().is_some_and(|q| q.autoplay));
+        menu.check_item(id::CROSSFADE, queue.as_ref().is_some_and(|q| q.crossfade));
+        // Where the player can't, it can still be turned off.
+        let can_change = queue.is_some_and(|q| q.crossfade || q.can_crossfade);
+        if let Some(item) = menu.find_item(id::CROSSFADE)
+            && item.is_enabled() != can_change
+        {
+            item.enable(can_change);
+        }
         let config = self.config.borrow();
         menu.check_item(id::HIDE_PLAYED, config.hide_played);
         self.player_items(self.player_meant().as_ref()).show(&menu);

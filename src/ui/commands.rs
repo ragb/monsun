@@ -13,6 +13,7 @@ wx_utils::seq_ids!(6100 =>
     PAGE_MUSIC, PAGE_QUEUE, PAGE_PLAYERS, NEXT_PANE,
     OPEN_LOGS, _ABOUT, HOME, PLAYER_WINDOW, SORT,
     FILTER, MOVE_UP, MOVE_DOWN, RENAME, MARK_PLAYED, HIDE_PLAYED, SPEED, JOIN, BRING, FAVORITE_PLAYING,
+    CROSSFADE, CROSSFADE_SETTINGS,
 );
 
 // wxWidgets' own IDs for these, by which it puts them in the app menu on macOS, where they
@@ -209,6 +210,16 @@ pub fn menu_bar() -> MenuBar {
         .append_radio_item(REPEAT_ONE, tr!("Repeat this &track"), "")
         .append_radio_item(REPEAT_ALL, tr!("Repeat the whole &queue"), "")
         .append_check_item(AUTOPLAY, tr!("&Keep playing similar music at the end"), "")
+        .append_check_item(
+            CROSSFADE,
+            tr!("Cross&fade"),
+            tr!("Fade each track into the next. Not every player can"),
+        )
+        .append_item(
+            CROSSFADE_SETTINGS,
+            tr!("Crossf&ade settings…"),
+            tr!("How tracks fade, and for how long"),
+        )
         .append_separator()
         .append_item(
             QUEUE_REMOVE,
@@ -283,7 +294,7 @@ pub fn menu_bar() -> MenuBar {
         .append_item(
             PLAYER_WINDOW,
             &menu!("Player &controls…\tCtrl+4"),
-            tr!("Position, volume, shuffle and repeat"),
+            tr!("Position, volume, shuffle, repeat and crossfade"),
         )
         .append_separator()
         .append_item(SEARCH, &menu!("&Search\tCtrl+F"), "")

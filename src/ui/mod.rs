@@ -1083,6 +1083,8 @@ impl App {
             id::REPEAT_ONE => self.set_repeat(crate::model::Repeat::One),
             id::REPEAT_ALL => self.set_repeat(crate::model::Repeat::All),
             id::AUTOPLAY => self.toggle_autoplay(),
+            id::CROSSFADE => self.toggle_crossfade(),
+            id::CROSSFADE_SETTINGS => self.crossfade_settings(),
             id::SPEED => self.choose_speed(),
             id::QUEUE_REMOVE => self.remove_queue_item(),
             id::QUEUE_UP => self.move_queue_item(-1),

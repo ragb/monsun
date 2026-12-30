@@ -58,10 +58,3 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' || github.event.pull_request.base.ref == 'main' }}
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
-
-  # Only on main: release builds are slow.
-  package:
-    name: Package
-    if: github.event_name == 'push'
-    needs: check
-    uses: ./.github/workflows/package.yml

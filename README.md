@@ -15,9 +15,9 @@ Download it from the [latest release](https://github.com/ragb/monsun/releases/la
 - Windows: `monsun-<version>-setup.exe`
 - macOS: `monsun-<version>-macos-universal.dmg`, for Apple silicon and Intel
 
-Each build of `main` also keeps both for 14 days, as artifacts of its
-[CI run](https://github.com/ragb/monsun/actions/workflows/ci.yml?query=branch%3Amain). To make them yourself,
-see [Building](#building): the files go to `dist`.
+GitHub only builds them for releases, and for pull requests that change the packaging, which keep both for 14 days
+as artifacts of their [Release run](https://github.com/ragb/monsun/actions/workflows/release.yml). To make them
+yourself, see [Building](#building): the files go to `dist`.
 
 ## Building
 

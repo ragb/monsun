@@ -2,6 +2,7 @@
 
 mod hotkeys;
 pub mod instance;
+mod media;
 mod tray;
 
 use std::ffi::c_void;
@@ -13,6 +14,7 @@ use objc2_app_kit::{NSApplication, NSPanel, NSView, NSWindow, NSWindowStyleMask}
 use wxdragon::prelude::Frame;
 
 pub use hotkeys::GlobalHotkeys;
+pub use media::MediaControls;
 pub use tray::Tray;
 
 /// A program started from a terminal already writes to it.

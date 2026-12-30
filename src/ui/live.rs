@@ -211,6 +211,23 @@ impl Live {
         }
     }
 
+    /// How far `player` is, how long the track is if it's known, and how fast it plays.
+    pub fn position(&self, player: &Player) -> (f64, Option<f64>, f64) {
+        let leader = self.leader(player);
+        match self.queue_of(player) {
+            Some(queue) if queue.current_item_id.is_some() => (
+                queue.position.seconds(queue.state),
+                queue.seconds.or(leader.seconds),
+                queue.position.speed(),
+            ),
+            _ => (
+                leader.position.seconds(leader.state),
+                leader.seconds,
+                leader.position.speed(),
+            ),
+        }
+    }
+
     /// A player as a row in the list of players.
     pub fn describe(&self, player: &Player, here: Option<&str>, selected: Option<&str>) -> String {
         let mut parts = vec![player.name.clone()];

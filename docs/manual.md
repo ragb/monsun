@@ -166,6 +166,15 @@ shuffle, repeat, crossfade, and a button to add what's playing to the favorites.
 
 The music goes to the player you control, which may not be this computer. See [Players](#players).
 
+### Media keys
+
+The media keys on your keyboard, the buttons on your headset and the system's own media controls work
+too, with nothing to set up. On Windows, those are in quick settings and on the lock screen. On macOS, they
+are in Control Center, under Now Playing. They show what's playing, and can move to another position.
+
+They are for this computer's player, whichever one you control in the window, and only while it's playing or
+paused. When it stops, the keys go back to your other programs.
+
 ## The queue
 
 `Ctrl+2`, or the Queue button, shows what's going to play.

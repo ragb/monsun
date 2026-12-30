@@ -14,6 +14,7 @@ mod dialogs;
 mod home;
 mod hotkeys;
 mod live;
+pub(crate) mod media;
 mod music;
 mod players;
 mod queue;
@@ -50,6 +51,7 @@ use bar::{Bar, NowPlaying};
 use commands as id;
 use hotkeys::{Act, Hotkey, Hotkeys, Target};
 use live::{Changed, Live};
+use media::MediaKeys;
 use music::MusicPage;
 use players::PlayersPage;
 use queue::QueuePage;
@@ -175,6 +177,7 @@ pub struct App {
     /// The track last seen on the selected player, to say new ones.
     track: RefCell<Option<String>>,
     hotkeys: RefCell<Option<GlobalHotkeys>>,
+    media: RefCell<MediaKeys>,
     tray: RefCell<Option<Tray>>,
     /// When the app started without a window, until its icon shows.
     hidden_since: Cell<Option<Instant>>,
@@ -272,6 +275,7 @@ impl App {
             early_events: RefCell::default(),
             track: RefCell::default(),
             hotkeys: RefCell::default(),
+            media: RefCell::default(),
             tray: RefCell::default(),
             hidden_since: Cell::new(None),
             quitting: Cell::new(false),
@@ -341,6 +345,7 @@ impl App {
             if let Some(app) = weak.upgrade() {
                 app.refresh_position();
                 app.refresh_now();
+                app.refresh_media();
                 app.check_tray();
                 if app.unsaved.take() {
                     app.save();
@@ -467,6 +472,7 @@ impl App {
         }
         self.save();
         self.hotkeys.take();
+        self.media.take();
         if let Some(tray) = self.tray.take() {
             tray.remove();
         }
@@ -735,6 +741,7 @@ impl App {
         self.refresh_menu();
         self.refresh_players();
         self.refresh_queue();
+        self.refresh_media();
         let text = self.now_playing_text();
         let title = match self.selected() {
             Some(player) if player.state != PlayState::Idle => {

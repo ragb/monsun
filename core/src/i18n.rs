@@ -392,6 +392,26 @@ mod tests {
         assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
+    /// The server's field names and those of the settings are never translated: `"muted": true`,
+    /// not `tr!("muted"): true`, which only works in English.
+    #[test]
+    fn no_field_name_is_translated() {
+        let mut wrong = Vec::new();
+        for (file, code) in all_sources() {
+            for (at, start) in code.match_indices("tr!(") {
+                let Some((text, after)) = string(&code[at + start.len()..]) else {
+                    continue;
+                };
+                let after = after.trim_start().strip_prefix(')').map(str::trim_start);
+                let is_key = after.is_some_and(|a| a.starts_with(':'));
+                if is_key || code[..at].trim_end().ends_with("get(") {
+                    wrong.push(format!("{file}: {text:?}"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
     #[test]
     fn the_closest_language_is_used() {
         let closest = |locale| Language::closest(locale).id();

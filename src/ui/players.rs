@@ -247,7 +247,7 @@ impl App {
         };
         self.send(
             command,
-            json!({ "player_id": player.id, tr!("muted"): muted }),
+            json!({ "player_id": player.id, "muted": muted }),
             tr!("Cannot mute"),
         );
         if let Some(player) = self.live.borrow_mut().players.get_mut(&player.id) {

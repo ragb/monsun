@@ -170,6 +170,8 @@ Section "Monsun"
   SetOutPath "$INSTDIR"
   Call CloseMonsun
   File "/oname=monsun.exe" "${EXE}"
+  File "/oname=LICENSE.txt" "..\LICENSE"
+  File "..\THIRD-PARTY-NOTICES.txt"
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
   CreateShortcut "$SMPROGRAMS\Monsun.lnk" "$INSTDIR\monsun.exe"
@@ -215,6 +217,8 @@ Section "Uninstall"
   keep:
 
   Delete "$INSTDIR\monsun.exe"
+  Delete "$INSTDIR\LICENSE.txt"
+  Delete "$INSTDIR\THIRD-PARTY-NOTICES.txt"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
 

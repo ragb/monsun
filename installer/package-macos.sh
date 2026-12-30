@@ -80,6 +80,11 @@ else
 fi
 chmod 755 "$app/Contents/MacOS/monsun"
 cp "$repo/assets/monsun.icns" "$app/Contents/Resources/monsun.icns"
+# The licences go in the app, which people keep, and beside it, where they can be seen.
+for folder in "$app/Contents/Resources" "$stage"; do
+    cp "$repo/LICENSE" "$folder/LICENSE.txt"
+    cp "$repo/THIRD-PARTY-NOTICES.txt" "$folder/"
+done
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -133,7 +138,7 @@ signer="$(awk -F= '/^Authority=/ { print $2; exit }' <<<"$signer")"
 echo "Signed with: ${signer:-ad hoc}"
 codesign --verify --strict "$app"
 
-# The disk image: the app beside a link to Applications, to drag it into.
+# The disk image: the app beside a link to Applications, to drag it into, and the licences.
 archs="$(lipo -archs "$app/Contents/MacOS/monsun" | tr ' ' '\n' | sort | tr '\n' ' ' | sed 's/ $//')"
 case "$archs" in
     "arm64 x86_64") arch="universal" ;;

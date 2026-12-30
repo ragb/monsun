@@ -119,6 +119,10 @@ desktop app, built on it.
 
 Run `cargo fmt` and `cargo clippy --all-targets` before committing.
 
+When `Cargo.lock` changes, run `python installer/notices.py` too. It writes the licences of the libraries in
+Monsun to `THIRD-PARTY-NOTICES.txt`, which both installers include, and stops at a licence it doesn't know.
+
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The libraries in Monsun have their own licences, in
+[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).

@@ -8,9 +8,9 @@ use serde_json::{Value, json};
 use wxdragon::prelude::*;
 
 use super::App;
-use super::choosers::one_of;
+use super::choosers::{crossfade, one_of};
 use super::commands as id;
-use crate::model::{Item, QueueItem};
+use crate::model::{Fade, FadeLength, Item, QueueItem};
 use crate::rows::Rows;
 
 /// How fast podcasts and audiobooks can play. The server takes 0.5 to 3.
@@ -370,6 +370,78 @@ impl App {
             json!({ "autoplay_enabled": on }),
             tr!("Cannot change it"),
         );
+    }
+
+    pub fn toggle_crossfade(self: &Rc<Self>) {
+        let Some((on, can)) = self.with_queue(|q| (!q.crossfade, q.can_crossfade)) else {
+            return self.report(tr!("The selected player has no queue"));
+        };
+        if on && !can {
+            return self.report(tr!("This player cannot crossfade the way it plays now"));
+        }
+        self.queue_command(
+            "player_queues/crossfade",
+            json!({ "crossfade_enabled": on }),
+            tr!("Cannot change crossfade"),
+        );
+        self.speech.say(if on {
+            tr!("Crossfade on")
+        } else {
+            tr!("Crossfade off")
+        });
+    }
+
+    /// Asks how the selected player's queue fades, and for how long. The length is one for all
+    /// players, and only for those who may change the server's settings: others aren't asked.
+    pub fn crossfade_settings(self: &Rc<Self>) {
+        let Some((queue, name)) = self.with_queue(|q| (q.id.clone(), q.name.clone())) else {
+            return self.report(tr!("The selected player has no queue"));
+        };
+        let args = json!({ "queue_id": queue });
+        self.ask("config/player_queues/get", args, move |app, own| {
+            let own = match own {
+                Ok(own) => own,
+                Err(e) => return app.report(&tr!("Cannot read the crossfade settings: {e}", e)),
+            };
+            let args = json!({ "domain": "player_queues" });
+            app.ask("config/core/get", args, move |app, all| {
+                let all = all.unwrap_or_else(|e| {
+                    tracing::debug!("config/core/get: {e}");
+                    Value::Null
+                });
+                app.edit_crossfade(&queue, &name, &own, &all);
+            });
+        });
+    }
+
+    fn edit_crossfade(self: &Rc<Self>, queue: &str, name: &str, own: &Value, all: &Value) {
+        let fades = Fade::choices(own);
+        let (Some(fade), false) = (Fade::parse(own), fades.is_empty()) else {
+            return self.report(tr!("This server has no crossfade settings"));
+        };
+        let length = FadeLength::parse(all);
+        let Some(chosen) = crossfade(&self.frame, name, &fades, fade, Fade::parse(all), length)
+        else {
+            return;
+        };
+        let failed = tr!("Cannot save the crossfade settings");
+        // Only what changed: a new way of fading interrupts the music for a moment.
+        if chosen.fade != fade {
+            let args = json!({
+                "queue_id": queue,
+                "values": { "crossfade_mode": chosen.fade.id() },
+            });
+            self.send("config/player_queues/save", args, failed);
+        }
+        if let Some(seconds) = chosen.seconds
+            && length.is_some_and(|l| l.seconds != seconds)
+        {
+            let args = json!({
+                "domain": "player_queues",
+                "values": { "crossfade_duration": seconds },
+            });
+            self.send("config/core/save", args, failed);
+        }
     }
 
     pub fn set_repeat(self: &Rc<Self>, repeat: crate::model::Repeat) {

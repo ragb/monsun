@@ -162,7 +162,7 @@ While something plays:
 | `Ctrl+T` | Says what's playing |
 
 `Ctrl+4`, or the button under the list, opens the player's controls: player, position, volume, mute,
-shuffle, repeat, and a button to add what's playing to the favorites. `Escape` closes them.
+shuffle, repeat, crossfade, and a button to add what's playing to the favorites. `Escape` closes them.
 
 The music goes to the player you control, which may not be this computer. See [Players](#players).
 
@@ -177,6 +177,15 @@ The music goes to the player you control, which may not be this computer. See [P
 
 The Queue menu also has shuffle (`Ctrl+H`), repeat, going on with similar music at the end, saving the
 queue as a playlist, and clearing it.
+
+**Crossfade**, in the same menu, fades each track into the next. It's for the player you control, and dimmed if that
+player can't do it. **Crossfade settings** has how it fades:
+
+- **Standard** lowers one track as the next comes in, for as long as you choose. That length is the same for every
+  player, and only there if your account can change the server's settings.
+- **Smart** follows the beat of the music. It's only there if your server can do it.
+
+Changing how a player fades stops its music for a moment.
 
 ## Players
 

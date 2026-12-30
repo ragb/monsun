@@ -167,7 +167,7 @@ Enquanto algo toca:
 | `Ctrl+T` | Diz o que está a tocar |
 
 `Ctrl+4`, ou o botão por baixo da lista, abre os controlos do leitor: leitor, posição, volume, silenciar,
-ordem aleatória, repetir e um botão para adicionar o que está a tocar aos favoritos. `Escape` fecha-os.
+ordem aleatória, repetir, transição gradual e um botão para adicionar o que está a tocar aos favoritos. `Escape` fecha-os.
 
 A música vai para o leitor que controla, que pode não ser este computador. Veja [Leitores](#leitores).
 
@@ -182,6 +182,15 @@ A música vai para o leitor que controla, que pode não ser este computador. Vej
 
 O menu Fila tem também a ordem aleatória (`Ctrl+H`), a repetição, continuar com música semelhante no fim,
 guardar a fila como playlist e esvaziá-la.
+
+A **Transição gradual**, no mesmo menu, liga cada faixa à seguinte sem corte. É para o leitor que controla, e fica
+desativada se esse leitor não a conseguir fazer. Em **Definições da transição gradual** escolhe como é feita:
+
+- **Normal** baixa uma faixa enquanto a seguinte entra, durante o tempo que escolher. A duração é a mesma para todos
+  os leitores, e só aparece se a sua conta puder mudar as definições do servidor.
+- **Inteligente** segue o ritmo da música. Só aparece se o seu servidor a conseguir fazer.
+
+Mudar a forma da transição interrompe a música desse leitor por um momento.
 
 ## Leitores
 

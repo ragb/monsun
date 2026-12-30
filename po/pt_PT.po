@@ -225,6 +225,22 @@ msgid "&Keep playing similar music at the end"
 msgstr "&Continuar com música semelhante no fim"
 
 #. Menus
+msgid "Cross&fade"
+msgstr "Transição &gradual"
+
+#. Menus
+msgid "Fade each track into the next. Not every player can"
+msgstr "Passar gradualmente de uma faixa para a seguinte. Nem todos os leitores conseguem"
+
+#. Menus
+msgid "Crossf&ade settings…"
+msgstr "&Definições da transição gradual…"
+
+#. Menus
+msgid "How tracks fade, and for how long"
+msgstr "Como as faixas se ligam e durante quanto tempo"
+
+#. Menus
 msgid "&Remove the selected track"
 msgstr "&Retirar a faixa selecionada"
 
@@ -369,8 +385,8 @@ msgid "Player &controls…"
 msgstr "&Controlos do leitor…"
 
 #. Menus
-msgid "Position, volume, shuffle and repeat"
-msgstr "Posição, volume, ordem aleatória e repetição"
+msgid "Position, volume, shuffle, repeat and crossfade"
+msgstr "Posição, volume, ordem aleatória, repetição e transição gradual"
 
 #. Menus
 msgid "&Search"
@@ -1193,6 +1209,10 @@ msgid "S&huffle"
 msgstr "&Ordem aleatória"
 
 #. Playing
+msgid "Crossf&ade"
+msgstr "Transição &gradual"
+
+#. Playing
 msgid "&Repeat:"
 msgstr "R&epetir:"
 
@@ -1657,6 +1677,66 @@ msgstr "Ordem aleatória ligada"
 #. Queue
 msgid "Shuffle off"
 msgstr "Ordem aleatória desligada"
+
+#. Queue
+msgid "This player cannot crossfade the way it plays now"
+msgstr "Este leitor não consegue fazer a transição gradual da forma como está a reproduzir"
+
+#. Queue
+msgid "Cannot change crossfade"
+msgstr "Não é possível mudar a transição gradual"
+
+#. Queue
+msgid "Crossfade on"
+msgstr "Transição gradual ligada"
+
+#. Queue
+msgid "Crossfade off"
+msgstr "Transição gradual desligada"
+
+#. Queue
+msgid "Cannot read the crossfade settings: {e}"
+msgstr "Não é possível ler as definições da transição gradual: {e}"
+
+#. Queue
+msgid "This server has no crossfade settings"
+msgstr "Este servidor não tem definições de transição gradual"
+
+#. Queue
+msgid "Cannot save the crossfade settings"
+msgstr "Não é possível guardar as definições da transição gradual"
+
+#. Queue
+msgid "Crossfade settings"
+msgstr "Definições da transição gradual"
+
+#. Queue
+msgid "Standard: one fades out as the next fades in"
+msgstr "Normal: uma desvanece enquanto a seguinte entra"
+
+#. Queue
+msgid "Smart: follows the beat of the music"
+msgstr "Inteligente: segue o ritmo da música"
+
+#. Queue
+msgid "The server's choice: standard"
+msgstr "A escolha do servidor: normal"
+
+#. Queue
+msgid "The server's choice: smart"
+msgstr "A escolha do servidor: inteligente"
+
+#. Queue
+msgid "The server's choice"
+msgstr "A escolha do servidor"
+
+#. Queue
+msgid "&Fade on {name}:"
+msgstr "&Transição em {name}:"
+
+#. Queue
+msgid "&Length of a standard fade, on every player, in seconds:"
+msgstr "&Duração da transição normal, em todos os leitores, em segundos:"
 
 #. Queue
 msgid "Cannot change it"

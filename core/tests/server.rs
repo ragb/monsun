@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use monsun_core::library::{Entry, Query, Source};
-use monsun_core::model::{Item, MediaType, PlayState, Player, Queue, QueueItem};
+use monsun_core::model::{Fade, FadeLength, Item, MediaType, PlayState, Player, Queue, QueueItem};
 use monsun_core::order::Order;
 use monsun_core::player::{self, LocalPlayer, Settings, Status};
 use monsun_core::session::{Session, Update};
@@ -281,6 +281,33 @@ fn sign_in_browse_and_play() {
                 .count(),
             queue.count
         );
+
+        // Crossfade, and what its settings offer.
+        assert!(queue.can_crossfade && !queue.crossfade, "{queue:?}");
+        for on in [true, false] {
+            let args = json!({ "queue_id": queue.id, "crossfade_enabled": on });
+            client.call("player_queues/crossfade", args).await.unwrap();
+            until("crossfade", async || {
+                let queue = client
+                    .call("player_queues/get", json!({ "queue_id": queue.id }))
+                    .await
+                    .ok()?;
+                (Queue::parse(&queue)?.crossfade == on).then_some(())
+            })
+            .await;
+        }
+        let own = client
+            .call("config/player_queues/get", json!({ "queue_id": queue.id }))
+            .await
+            .unwrap();
+        assert_eq!(Fade::parse(&own), Some(Fade::Global));
+        assert!(Fade::choices(&own).contains(&Fade::Standard));
+        let all = client
+            .call("config/core/get", json!({ "domain": "player_queues" }))
+            .await
+            .unwrap();
+        assert!(Fade::parse(&all).is_some());
+        assert!(FadeLength::parse(&all).is_some());
 
         client
             .call(

@@ -1,0 +1,6 @@
+# Made by build-core.sh and by xcodegen.
+/MonsunCore.xcframework
+/Generated
+/Monsun.xcodeproj
+/build
+/Monsun/Info.plist

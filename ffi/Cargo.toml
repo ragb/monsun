@@ -1,0 +1,25 @@
+[package]
+name = "monsun-ffi"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "monsun-core for Swift: what the iOS app calls, through bindings UniFFI makes"
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "monsun_ffi"
+# A static library for the app, and a dynamic one for uniffi-bindgen to read the bindings from.
+crate-type = ["lib", "staticlib", "cdylib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+
+[dependencies]
+monsun-core = { path = "../core" }
+serde_json = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uniffi = { version = "0.33", features = ["cli"] }
+url = "2"

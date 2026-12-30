@@ -5,6 +5,8 @@ An accessible native [Music Assistant](https://www.music-assistant.io/) client a
 [wxDragon](https://github.com/AllenDang/wxDragon), so its controls are the system's own, and made to work
 well with screen readers.
 
+There is also an app for iPhone and iPad, in SwiftUI, on the same Rust core: see [iOS](#ios).
+
 **To use it, read the [manual](docs/manual.md)**, also in
 [European](docs/manual.pt-PT.md) and [Brazilian Portuguese](docs/manual.pt-BR.md). This page is for developers.
 
@@ -44,6 +46,26 @@ The app is signed with the first Developer ID Application, or else Apple Develop
 keychain, so that macOS takes each new build for the same app and doesn't ask again to let it read the
 saved sign-in. Without one it is signed ad hoc. `installer/package-macos.sh --help` tells how to choose the
 identity and how to make one app for both Intel and Apple silicon.
+
+### iOS
+
+The app in `ios/` is SwiftUI, on monsun-core through a small bridge (`ffi/`, monsun-ffi) whose Swift side
+[UniFFI](https://mozilla.github.io/uniffi-rs/) makes. It controls Music Assistant's players and queues,
+browses and searches the library, plays on the device itself as a Sendspin player, also with the screen
+locked, and has App Intents for Siri, Shortcuts and Spotlight. It needs iOS 18.
+
+Needs Xcode, [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`) and rustup with
+the iOS targets (`rustup target add aarch64-apple-ios aarch64-apple-ios-sim`).
+
+```
+ios/build-core.sh       # the Rust part, as ios/MonsunCore.xcframework, and its Swift bindings
+cd ios && xcodegen      # writes Monsun.xcodeproj
+open Monsun.xcodeproj
+```
+
+Run `build-core.sh` again after changing the Rust code. To run it on a device, choose your team under
+Signing & Capabilities in Xcode. The texts are in `ios/Monsun/Localizable.xcstrings`, the Siri phrases in
+`AppShortcuts.xcstrings`, both with Portuguese from Portugal and from Brazil.
 
 ## Testing
 
@@ -101,9 +123,9 @@ in `.github/release-notes.md`.
 
 ## Where things are
 
-The repository is a Cargo workspace of two crates. `core` (monsun-core) is everything without a window,
-which another app, such as one for iOS, can share; it doesn't depend on wxWidgets. The root crate is the
-desktop app, built on it.
+The repository is a Cargo workspace of three crates. `core` (monsun-core) is everything without a window,
+which both apps share; it doesn't depend on wxWidgets. The root crate is the desktop app, built on it, and
+`ffi` (monsun-ffi) is core for Swift, for the iOS app.
 
 | Path | Has |
 | --- | --- |
@@ -111,11 +133,14 @@ desktop app, built on it.
 | `core/src/auth.rs`, `core/src/secrets.rs`, `core/src/discovery.rs` | Signing in, keeping the sign-in, finding servers |
 | `core/src/player.rs` | This device's Sendspin player |
 | `core/src/model.rs`, `core/src/library.rs`, `core/src/order.rs`, `core/src/rows.rs` | What the server sends, the lists, their orders, and what rows say |
+| `core/src/live.rs` | The players and queues as the server last said, and how players group |
 | `core/src/config.rs`, `core/src/logging.rs` | The settings, and the log |
 | `core/src/i18n.rs`, `po` | The language, and the translations |
 | `src/ui` | The window, menus and dialogs. `commands.rs` has every command and its key |
 | `src/platform` | What Windows and macOS each do their own way, behind the same names. The only place for system code |
 | `installer` | Packaging for both systems |
+| `ffi` | monsun-core for Swift: plain records, a session that keeps the players up to date, and the commands |
+| `ios/Monsun` | The iOS app: `Model` (state, sign-in, lock screen), `Views`, and `Intents` for Siri and Shortcuts |
 
 Run `cargo fmt` and `cargo clippy --all-targets` before committing.
 

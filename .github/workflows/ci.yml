@@ -58,3 +58,28 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' || github.event.pull_request.base.ref == 'main' }}
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+
+  # The iOS app: monsun-core through the Swift bridge, and the app around it, for the simulator.
+  ios:
+    name: iOS
+    needs: format
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios, aarch64-apple-ios-sim
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' || github.event.pull_request.base.ref == 'main' }}
+      - run: brew install xcodegen
+      - run: ios/build-core.sh --debug
+      - run: xcodegen generate
+        working-directory: ios
+      - run: >
+          xcodebuild -project Monsun.xcodeproj -scheme Monsun
+          -destination 'generic/platform=iOS Simulator' -derivedDataPath build
+          CODE_SIGNING_ALLOWED=NO build
+        working-directory: ios

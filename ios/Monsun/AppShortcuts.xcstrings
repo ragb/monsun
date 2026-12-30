@@ -1,0 +1,284 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Group ${player} in ${applicationName}": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agrupar ${player} no ${applicationName}"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agrupar ${player} no ${applicationName}"
+          }
+        }
+      }
+    },
+    "Join ${player} in ${applicationName}": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Juntar ${player} no ${applicationName}"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Juntar ${player} no ${applicationName}"
+          }
+        }
+      }
+    },
+    "Move ${applicationName} to ${to}": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passar o ${applicationName} para ${to}"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passar o ${applicationName} para ${to}"
+          }
+        }
+      }
+    },
+    "Move the music to ${to} in ${applicationName}": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover a música para ${to} no ${applicationName}"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover a música para ${to} no ${applicationName}"
+          }
+        }
+      }
+    },
+    "Next track in ${applicationName}": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Próxima faixa no ${applicationName}"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Faixa seguinte no ${applicationName}"
+          }
+        }
+      }
+    },
+    "Pause ${applicationName}": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausar o ${applicationName}"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausar o ${applicationName}"
+          }
+        }
+      }
+    },
+    "Pause ${player} in ${applicationName}": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausar ${player} no ${applicationName}"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausar ${player} no ${applicationName}"
+          }
+        }
+      }
+    },
+    "Play music in ${applicationName}": {
+      "localizations": {
+        "pt-BR": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Tocar música no ${applicationName}",
+              "Colocar música no ${applicationName}"
+            ]
+          }
+        },
+        "pt-PT": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Tocar música no ${applicationName}",
+              "Pôr música no ${applicationName}"
+            ]
+          }
+        }
+      }
+    },
+    "Play music on ${player} in ${applicationName}": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tocar música em ${player} no ${applicationName}"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tocar música em ${player} no ${applicationName}"
+          }
+        }
+      }
+    },
+    "Play something in ${applicationName}": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tocar alguma coisa no ${applicationName}"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tocar alguma coisa no ${applicationName}"
+          }
+        }
+      }
+    },
+    "Resume ${applicationName}": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retomar o ${applicationName}"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retomar o ${applicationName}"
+          }
+        }
+      }
+    },
+    "Resume ${player} in ${applicationName}": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retomar ${player} no ${applicationName}"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retomar ${player} no ${applicationName}"
+          }
+        }
+      }
+    },
+    "Set the volume in ${applicationName}": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mudar o volume no ${applicationName}"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mudar o volume no ${applicationName}"
+          }
+        }
+      }
+    },
+    "Set the volume of ${player} in ${applicationName}": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mudar o volume de ${player} no ${applicationName}"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mudar o volume de ${player} no ${applicationName}"
+          }
+        }
+      }
+    },
+    "Skip ${player} in ${applicationName}": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pular faixa em ${player} no ${applicationName}"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passar à frente em ${player} no ${applicationName}"
+          }
+        }
+      }
+    },
+    "What's playing in ${applicationName}": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O que está tocando no ${applicationName}"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O que está a tocar no ${applicationName}"
+          }
+        }
+      }
+    },
+    "What's playing on ${player} in ${applicationName}": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O que está tocando em ${player} no ${applicationName}"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O que está a tocar em ${player} no ${applicationName}"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

@@ -14,7 +14,6 @@ cpal = "0.18"
 directories = "6.0.0"
 futures-util = "0.3"
 gethostname = "1"
-keyring = "4.2.0"
 log = "0.4"
 mdns-sd = "0.20"
 parking_lot = "0.12"
@@ -32,6 +31,10 @@ tracing-log = "0.2"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 url = "2"
 x25519-dalek = { version = "2", features = ["static_secrets"] }
+
+# On iOS the app keeps the sign-in in the Keychain itself.
+[target.'cfg(not(target_os = "ios"))'.dependencies]
+keyring = "4.2.0"
 
 [dev-dependencies]
 polib = "0.3.0"

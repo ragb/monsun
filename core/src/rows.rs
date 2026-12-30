@@ -87,7 +87,7 @@ impl From<Value> for Details {
         let mut choices: Vec<Choice> = match &saved {
             Value::Array(list) => list
                 .iter()
-                .filter_map(|c| read(c.get("detail")?, c.get(tr!("shown"))?))
+                .filter_map(|c| read(c.get("detail")?, c.get("shown")?))
                 .collect(),
             Value::Object(map) => {
                 let known: Vec<Choice> = map

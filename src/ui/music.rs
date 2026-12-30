@@ -1189,7 +1189,7 @@ impl App {
         };
         self.change(
             "music/favorites/set_item",
-            json!({ tr!("item"): item.uri, tr!("favorite"): favorite }),
+            json!({ "item": item.uri, "favorite": favorite }),
             done,
         );
     }
@@ -1233,7 +1233,7 @@ impl App {
                 }
                 app.ask(
                     "music/favorites/set_item",
-                    json!({ tr!("item"): item.uri, tr!("favorite"): true }),
+                    json!({ "item": item.uri, "favorite": true }),
                     move |app, answer| {
                         app.report(&match answer {
                             Ok(_) => tr!("Added to favorites: {name}", name),
@@ -1252,7 +1252,7 @@ impl App {
         if !item.in_library() {
             return self.change(
                 "music/library/add_item",
-                json!({ tr!("item"): item.uri }),
+                json!({ "item": item.uri }),
                 tr!("Added to the library"),
             );
         }

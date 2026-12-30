@@ -158,7 +158,7 @@ struct ItemListView: View {
                     if index == items.count - 1 { Task { await loadMore() } }
                 }
             }
-            if loading {
+            if loading, !items.isEmpty {
                 HStack {
                     ProgressView()
                     Text("Loading…")
@@ -166,7 +166,9 @@ struct ItemListView: View {
             }
         }
         .overlay {
-            if !loading, items.isEmpty {
+            if loading, items.isEmpty {
+                ProgressView("Loading…")
+            } else if !loading, items.isEmpty {
                 if let failed {
                     ContentUnavailableView("Cannot read the list", systemImage: "exclamationmark.triangle", description: Text(failed))
                 } else if next == nil {

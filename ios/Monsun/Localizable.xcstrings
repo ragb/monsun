@@ -2904,6 +2904,22 @@
         }
       }
     },
+    "Searching…": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pesquisando…"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A pesquisar…"
+          }
+        }
+      }
+    },
     "Server": {
       "localizations": {
         "pt-BR": {

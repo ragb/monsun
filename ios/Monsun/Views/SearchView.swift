@@ -14,6 +14,12 @@ struct SearchView: View {
     var body: some View {
         NavigationStack {
             List {
+                if searching, !results.isEmpty {
+                    HStack {
+                        ProgressView()
+                        Text("Searching…")
+                    }
+                }
                 ForEach(Self.order, id: \.self) { kind in
                     let found = results.filter { $0.kind == kind }
                     if !found.isEmpty {
@@ -34,6 +40,8 @@ struct SearchView: View {
                     )
                 } else if let failed {
                     ContentUnavailableView("Cannot search", systemImage: "exclamationmark.triangle", description: Text(failed))
+                } else if searching, results.isEmpty {
+                    ProgressView("Searching…")
                 } else if !searching, results.isEmpty {
                     ContentUnavailableView.search(text: text)
                 }
@@ -49,13 +57,15 @@ struct SearchView: View {
         let wanted = text.trimmingCharacters(in: .whitespaces)
         guard !wanted.isEmpty, let session = model.session else {
             results = []
+            searching = false
             return
         }
-        // Waits for the typing to stop.
+        // Shown from the first key, through the wait for the typing to stop.
+        searching = true
+        failed = nil
         try? await Task.sleep(for: .milliseconds(400))
         guard !Task.isCancelled else { return }
-        searching = true
-        defer { searching = false }
+        defer { if !Task.isCancelled { searching = false } }
         do {
             let page = try await session.list(source: .search(text: wanted, kind: nil), offset: 0, limit: 50)
             guard !Task.isCancelled else { return }

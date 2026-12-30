@@ -52,7 +52,16 @@ struct RootView: View {
             }
             .sheet(isPresented: $settingsShown) {
                 SettingsView()
+                    .accessibilityAction(.magicTap) { playPause() }
             }
+            .accessibilityAction(.magicTap) { playPause() }
+        }
+    }
+
+    /// VoiceOver's magic tap, anywhere in the app: plays or pauses the player being controlled.
+    private func playPause() {
+        if let player = model.selectedPlayer {
+            model.playPause(player)
         }
     }
 }

@@ -75,6 +75,7 @@ final class AppModel {
         }
         session?.close()
         session = nil
+        KeepAwake.shared.stop()
         players = []
         thisDeviceID = nil
         phase = .signedOut
@@ -141,6 +142,11 @@ final class AppModel {
             queueRevisions[id, default: 0] += 1
         case .localPlayer(let status):
             localStatus = status
+            if case .playing = status {
+                KeepAwake.shared.setPlaying(true)
+            } else {
+                KeepAwake.shared.setPlaying(false)
+            }
         }
     }
 
@@ -306,15 +312,10 @@ final class AppModel {
         guard let session else { return }
         guard prefs.localPlayerEnabled else {
             session.stopLocalPlayer()
+            KeepAwake.shared.stop()
             return
         }
-        do {
-            let audio = AVAudioSession.sharedInstance()
-            try audio.setCategory(.playback, mode: .default, policy: .longFormAudio)
-            try audio.setActive(true)
-        } catch {
-            announce(error.message)
-        }
+        KeepAwake.shared.start()
         session.startLocalPlayer(settings: LocalPlayerSettings(
             name: localPlayerName,
             volume: UInt8(clamping: prefs.localPlayerVolume),
@@ -335,6 +336,7 @@ final class AppModel {
             startLocalPlayerIfWanted()
         } else {
             session?.stopLocalPlayer()
+            KeepAwake.shared.stop()
             localStatus = .stopped
         }
     }

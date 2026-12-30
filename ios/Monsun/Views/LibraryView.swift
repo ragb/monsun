@@ -3,41 +3,83 @@
 import SwiftUI
 
 struct LibraryView: View {
+    @Environment(AppModel.self) private var model
     @Binding var settingsShown: Bool
+    /// The lists that have something in them, once the server has said; until then, all.
+    @State private var filled: Set<ListSource>?
 
+    private static let recent: [Listing] = [
+        Listing(title: String(localized: "Recently Played"), source: .recentlyPlayed),
+        Listing(title: String(localized: "Continue Listening"), source: .inProgress),
+    ]
     private static let kinds: [MediaKind] = [.playlist, .artist, .album, .track, .radio, .podcast, .audiobook]
     private static let favoriteKinds: [MediaKind] = [.playlist, .artist, .album, .track, .radio]
+    private static let library = kinds.map { Listing(title: $0.plural, source: .library(kind: $0, favorites: false)) }
+    private static let favorites = favoriteKinds.map { Listing(title: $0.favorites, source: .library(kind: $0, favorites: true)) }
 
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    NavigationLink(value: Listing(title: String(localized: "Recently Played"), source: .recentlyPlayed)) {
-                        Label("Recently Played", systemImage: "clock")
-                    }
-                    NavigationLink(value: Listing(title: String(localized: "Continue Listening"), source: .inProgress)) {
-                        Label("Continue Listening", systemImage: "playpause")
-                    }
-                }
-                Section("Library") {
-                    ForEach(Self.kinds, id: \.self) { kind in
-                        NavigationLink(value: Listing(title: kind.plural, source: .library(kind: kind, favorites: false))) {
-                            Label(kind.plural, systemImage: kind.symbol)
-                        }
-                    }
-                }
-                Section("Favorites") {
-                    ForEach(Self.favoriteKinds, id: \.self) { kind in
-                        NavigationLink(value: Listing(title: kind.favorites, source: .library(kind: kind, favorites: true))) {
-                            Label(kind.plural, systemImage: kind.symbol)
-                        }
-                    }
-                }
+                section(nil, Self.recent)
+                section("Library", Self.library)
+                section("Favorites", Self.favorites)
             }
             .navigationTitle("Library")
             .withListings()
             .toolbar { SettingsButton(shown: $settingsShown) }
+            .task(id: model.phase == .connected) { if model.phase == .connected { await findFilled() } }
+            .refreshable { await findFilled() }
         }
+    }
+
+    @ViewBuilder
+    private func section(_ title: LocalizedStringKey?, _ listings: [Listing]) -> some View {
+        let shown = listings.filter { filled?.contains($0.source) ?? true }
+        if !shown.isEmpty {
+            Section {
+                ForEach(shown, id: \.self) { listing in
+                    NavigationLink(value: listing) {
+                        Label(listing.title, systemImage: symbol(listing.source))
+                    }
+                }
+            } header: {
+                if let title { Text(title) }
+            }
+        }
+    }
+
+    private func symbol(_ source: ListSource) -> String {
+        switch source {
+        case .recentlyPlayed: "clock"
+        case .inProgress: "playpause"
+        case .library(let kind, _): kind.symbol
+        default: "music.note.list"
+        }
+    }
+
+    /// Asks for the first item of every list, all at once, and keeps those that have one.
+    private func findFilled() async {
+        guard let session = model.session else { return }
+        let sources = (Self.recent + Self.library + Self.favorites).map(\.source)
+        var found = Set<ListSource>()
+        var failed = false
+        await withTaskGroup(of: (ListSource, Bool?).self) { group in
+            for source in sources {
+                group.addTask {
+                    let page = try? await session.list(source: source, offset: 0, limit: 1)
+                    return (source, page.map { !$0.items.isEmpty })
+                }
+            }
+            for await (source, hasItems) in group {
+                switch hasItems {
+                case true?: found.insert(source)
+                case false?: break
+                case nil: failed = true
+                }
+            }
+        }
+        // If the server couldn't say, show everything rather than hide lists by mistake.
+        filled = failed ? nil : found
     }
 }
 

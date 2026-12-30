@@ -58,21 +58,6 @@ struct SignInView: View {
     @ViewBuilder
     private var serverSections: some View {
         Section {
-            TextField("Address, such as 192.168.1.5:8095", text: $address)
-                .textContentType(.URL)
-                .keyboardType(.URL)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .submitLabel(.continue)
-                .onSubmit { Task { await choose(address) } }
-            Button("Continue") { Task { await choose(address) } }
-                .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty)
-        } header: {
-            Text("Music Assistant server")
-        } footer: {
-            Text("Monsun plays music from Music Assistant, on its players and on this device.")
-        }
-        Section("On this network") {
             if found.isEmpty {
                 if looking {
                     HStack {
@@ -91,6 +76,21 @@ struct SignInView: View {
                     LabeledContent(server.name, value: server.url)
                 }
             }
+        } header: {
+            Text("On this network")
+        } footer: {
+            Text("Monsun plays music from Music Assistant, on its players and on this device.")
+        }
+        Section("Other server") {
+            TextField("Address, such as 192.168.1.5:8095", text: $address)
+                .textContentType(.URL)
+                .keyboardType(.URL)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.continue)
+                .onSubmit { Task { await choose(address) } }
+            Button("Continue") { Task { await choose(address) } }
+                .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty)
         }
     }
 
@@ -138,7 +138,7 @@ struct SignInView: View {
 
     private func look() async {
         looking = true
-        found = await Task.detached { findServers(seconds: 3) }.value
+        found = await ServerBrowser.find()
         looking = false
     }
 

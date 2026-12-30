@@ -28,6 +28,8 @@ jobs:
         with:
           components: rustfmt
       - run: cargo fmt --check
+      - name: The third-party notices are up to date
+        run: python3 installer/notices.py --check
 
   # Each system has code the other never compiles.
   check:

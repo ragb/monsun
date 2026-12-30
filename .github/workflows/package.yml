@@ -1,6 +1,6 @@
 name: Package
 
-# The files people install: the same steps for every build of main and for releases.
+# The files people install, for releases and for pull requests that change how they are made: see release.yml.
 on:
   workflow_call:
 
@@ -32,7 +32,8 @@ jobs:
             target/wxdragon
             target/wxwidgets
             target/intel
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          # Only the next push to the same pull request can use it.
+          save-if: ${{ github.event_name == 'pull_request' }}
       - name: Build the installer
         if: runner.os == 'Windows'
         shell: pwsh

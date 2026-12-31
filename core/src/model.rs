@@ -186,6 +186,25 @@ pub struct Item {
     pub quality: Option<String>,
     pub track_number: Option<i64>,
     pub disc_number: Option<i64>,
+    /// What the server calls its picture, or that of the album a track is on.
+    pub image: Option<String>,
+}
+
+/// The cover or photo of `v`, out of the pictures the server can give.
+fn image(v: &Value) -> Option<String> {
+    let id = |image: &Value| some_text(image, "proxy_id");
+    let all = v
+        .get("metadata")
+        .and_then(|m| m.get("images"))
+        .and_then(Value::as_array);
+    let cover = all
+        .into_iter()
+        .flatten()
+        .filter(|i| i.get("type").and_then(Value::as_str) == Some("thumb"))
+        .find_map(id);
+    cover
+        .or_else(|| id(v.get("image")?))
+        .or_else(|| image(v.get("album")?))
 }
 
 /// Words for an audio format, with a rank to choose the best by. `None` while the server doesn't know it.
@@ -269,6 +288,7 @@ impl Item {
             quality: best.map(|(_, words)| words),
             track_number: count("track_number"),
             disc_number: count("disc_number"),
+            image: image(v),
         })
     }
 
@@ -536,6 +556,8 @@ pub struct Queue {
     pub current_index: Option<usize>,
     pub current_item_id: Option<String>,
     pub current: Option<Item>,
+    /// The picture of what plays, as the server calls it.
+    pub image: Option<String>,
     /// What a radio station says is on.
     pub seconds: Option<f64>,
     pub position: Position,
@@ -570,6 +592,7 @@ impl Queue {
             current: current
                 .and_then(|c| c.get("media_item"))
                 .and_then(Item::parse),
+            image: current.and_then(|c| image(c).or_else(|| image(c.get("media_item")?))),
             seconds: current
                 .and_then(|c| number(c, "duration"))
                 .filter(|s| *s > 0.0),

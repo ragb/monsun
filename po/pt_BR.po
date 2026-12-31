@@ -433,10 +433,6 @@ msgid "Move to the next &area"
 msgstr "Ir para a próxima ár&ea"
 
 #. Menus
-msgid "The list, and what's playing"
-msgstr "A lista e o que está tocando"
-
-#. Menus
 msgid "Open the &log folder"
 msgstr "Abrir a pasta de &registros"
 
@@ -455,6 +451,14 @@ msgstr "Mostrar o Monsun"
 #. Menus
 msgid "Quit Monsun"
 msgstr "Sair do Monsun"
+
+#. Menus
+msgid "Move to the pre&vious area"
+msgstr "Ir para a área a&nterior"
+
+#. Menus
+msgid "The toolbar, the sidebar, the page and the player"
+msgstr "A barra de ferramentas, a barra lateral, a página e o reprodutor"
 
 #. Context menus
 msgid "&Open"
@@ -541,14 +545,6 @@ msgid "Your library"
 msgstr "Sua biblioteca"
 
 #. The start screen and lists
-msgid "Discover"
-msgstr "Descobrir"
-
-#. The start screen and lists
-msgid "{row}, from {from}"
-msgstr "{row}, de {from}"
-
-#. The start screen and lists
 msgid "Artists"
 msgstr "Artistas"
 
@@ -615,18 +611,6 @@ msgstr "Podcasts favoritos"
 #. The start screen and lists
 msgid "Favorite audiobooks"
 msgstr "Audiolivros favoritos"
-
-#. The start screen and lists
-msgid "All recently played"
-msgstr "Tudo o que você ouviu recentemente"
-
-#. The start screen and lists
-msgid "All in progress"
-msgstr "Tudo o que está em andamento"
-
-#. The start screen and lists
-msgid "All recommendations"
-msgstr "Todas as recomendações"
 
 #. The start screen and lists
 msgid "Top tracks"
@@ -725,6 +709,42 @@ msgstr "Ordenar &por:"
 #. The start screen and lists
 msgid "&Sort"
 msgstr "&Ordenar"
+
+#. The start screen and lists
+msgid "Recently played"
+msgstr "Ouvido recentemente"
+
+#. The start screen and lists
+msgid "Recommendations"
+msgstr "Recomendações"
+
+#. The start screen and lists
+msgid "Show all"
+msgstr "Mostrar tudo"
+
+#. The start screen and lists
+msgid "Nothing here yet. Your library is on the left."
+msgstr "Ainda não há nada aqui. Sua biblioteca está à esquerda."
+
+#. The start screen and lists
+msgid "Title"
+msgstr "Título"
+
+#. The start screen and lists
+msgid "Number"
+msgstr "Número"
+
+#. The start screen and lists
+msgid "{n} track"
+msgid_plural "{n} tracks"
+msgstr[0] "{n} faixa"
+msgstr[1] "{n} faixas"
+
+#. The start screen and lists
+msgid "{title}, {n} item"
+msgid_plural "{title}, {n} items"
+msgstr[0] "{title}, {n} item"
+msgstr[1] "{title}, {n} itens"
 
 #. Orders
 msgid "Original order"
@@ -2389,3 +2409,66 @@ msgstr ""
 "\n"
 "Monsun é a monção, palavra que outras línguas tomaram do português: o vento que os marinheiros esperavam para atravessar o oceano. Este leva sua música pela casa."
 
+#. The window
+msgid "Back"
+msgstr "Voltar"
+
+#. The window
+msgid "Refresh"
+msgstr "Atualizar"
+
+#. The window
+msgid "Sort"
+msgstr "Ordenar"
+
+#. The window
+msgid "Filter"
+msgstr "Filtrar"
+
+#. The window
+msgid "Reconnect now"
+msgstr "Reconectar agora"
+
+#. The window
+msgid "Player"
+msgstr "Reprodutor"
+
+#. The window
+msgid "Player: {name}"
+msgstr "Reprodutor: {name}"
+
+#. The window
+msgid "&All players"
+msgstr "&Todos os reprodutores"
+
+#. The window
+msgid "Previous"
+msgstr "Anterior"
+
+#. The window
+msgid "Next"
+msgstr "Próxima"
+
+#. The window
+msgid "Play"
+msgstr "Reproduzir"
+
+#. The window
+msgid "Pause"
+msgstr "Pausar"
+
+#. The window
+msgid "Shuffle"
+msgstr "Ordem aleatória"
+
+#. The window
+msgid "Repeat"
+msgstr "Repetir"
+
+#. The window
+msgid "Repeat: {what}"
+msgstr "Repetir: {what}"
+
+#. The window
+msgid "More"
+msgstr "Mais"

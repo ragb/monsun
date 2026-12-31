@@ -239,7 +239,12 @@ impl App {
         }
     }
 
-    fn queue_command(self: &Rc<Self>, command: &'static str, more: Value, failed: &'static str) {
+    pub fn queue_command(
+        self: &Rc<Self>,
+        command: &'static str,
+        more: Value,
+        failed: &'static str,
+    ) {
         let Some(queue) = self.queue_id() else {
             return self.report(tr!("The selected player has no queue"));
         };
@@ -452,7 +457,7 @@ impl App {
         );
     }
 
-    fn with_queue<T>(&self, read: impl FnOnce(&crate::model::Queue) -> T) -> Option<T> {
+    pub fn with_queue<T>(&self, read: impl FnOnce(&crate::model::Queue) -> T) -> Option<T> {
         let queue = self.queue_id()?;
         self.live.borrow().queues.get(&queue).map(read)
     }

@@ -10,14 +10,17 @@ use windows_sys::Win32::Foundation::{HWND, LPARAM};
 use windows_sys::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThreadId};
-use windows_sys::Win32::UI::Controls::LoadIconWithScaleDown;
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetFocus;
+use windows_sys::Win32::UI::Controls::{
+    LoadIconWithScaleDown, TB_BUTTONCOUNT, TB_GETHOTITEM, TB_SETHOTITEM,
+};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumThreadWindows, GW_OWNER, GWL_STYLE, GetForegroundWindow, GetSystemMetrics, GetWindow,
     GetWindowLongW, GetWindowThreadProcessId, HICON, ICON_BIG, ICON_SMALL, IsChild,
     IsWindowVisible, PostMessageW, SM_CXICON, SM_CXSMICON, SM_CYICON, SM_CYSMICON, SendMessageW,
     WM_CLOSE, WM_SETICON, WS_CAPTION,
 };
+use wxdragon::accessible::{AccRole, AccStatus, Accessible, AccessibleImpl};
 use wxdragon::prelude::*;
 
 pub use media::MediaControls;
@@ -114,4 +117,59 @@ pub fn set_window_icon(frame: &Frame) {
             }
         }
     }
+}
+
+/// Goes to the toolbar, on the button the user was on, or else the first. wxWidgets' own way
+/// does nothing there. Gives whether it could.
+pub fn focus_toolbar(toolbar: &ToolBar) -> bool {
+    let handle: HWND = toolbar.get_handle();
+    // SAFETY: `handle` is a live toolbar of this thread, and these messages take no pointers.
+    unsafe {
+        SetFocus(handle);
+        if SendMessageW(handle, TB_GETHOTITEM, 0, 0) < 0 {
+            let count = SendMessageW(handle, TB_BUTTONCOUNT, 0, 0);
+            for i in 0..count as usize {
+                SendMessageW(handle, TB_SETHOTITEM, i, 0);
+                if SendMessageW(handle, TB_GETHOTITEM, 0, 0) >= 0 {
+                    break;
+                }
+            }
+        }
+        GetFocus() == handle
+    }
+}
+
+/// The name of a window, and whether it's a group.
+struct Named {
+    name: String,
+    group: bool,
+}
+
+impl AccessibleImpl for Named {
+    // Zero would hide what's in it.
+    fn get_child_count(&self) -> (AccStatus, i32) {
+        (AccStatus::NotImplemented, 0)
+    }
+
+    fn get_role(&self, child: i32) -> (AccStatus, AccRole) {
+        if child == 0 && self.group {
+            (AccStatus::Ok, AccRole::Grouping)
+        } else {
+            (AccStatus::NotImplemented, AccRole::None)
+        }
+    }
+
+    fn get_name(&self, child: i32) -> (AccStatus, Option<String>) {
+        if child == 0 {
+            (AccStatus::Ok, Some(self.name.clone()))
+        } else {
+            (AccStatus::NotImplemented, None)
+        }
+    }
+}
+
+/// Names a window for screen readers: other than by its text, or as a `group` of what's in it.
+pub fn name(window: &impl WxWidget, name: &str, group: bool) {
+    let name = name.to_owned();
+    window.set_accessible(Accessible::new(window, Named { name, group }));
 }

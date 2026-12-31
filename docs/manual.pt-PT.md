@@ -73,29 +73,42 @@ sessão e inicie sessão de novo.
 
 ## A janela
 
-De cima para baixo, a janela tem:
+Por baixo da barra de menus, que tem todos os comandos e as suas teclas, a janela tem quatro áreas:
 
-- a barra de menus, com todos os comandos e as suas teclas
-- o ecrã inicial, ou a lista que abriu
-- um botão que diz o que está a tocar e abre os controlos do leitor, e depois os botões **Fila** e
-  **Leitores**
-- a barra de estado, com a ligação ou a última mensagem, e o que o leitor deste computador está a fazer
+- **A barra de ferramentas:** Voltar, Atualizar, Ordenar, Filtrar, Fila e Leitores.
+- **A barra lateral**, à esquerda: o campo de pesquisa e uma árvore com o ecrã inicial, as recomendações, tudo o que
+  há na sua biblioteca, as suas playlists e as pastas dos seus serviços de música.
+- **A página:** o que escolheu na barra lateral, ou abriu a partir daí.
+- **O leitor**, ao fundo: o que está a tocar e a capa, Anterior, Reproduzir, Seguinte, Ordem aleatória, Repetir, a
+  posição, o volume e o leitor que controla.
 
-`Tab` passa de uns para os outros. `F6` salta entre as listas e o que está a tocar.
+`F6` passa à área seguinte e `Shift+F6` à anterior. No macOS, saltam a barra de ferramentas.
+
+Um grupo de botões é uma só paragem para o `Tab`. As setas andam dentro dele.
+
+Por baixo de tudo está a barra de estado, com a ligação ou a última mensagem, e o que o leitor deste computador
+está a fazer. Se a ligação se perder, uma mensagem por cima da página diz porquê, com um botão para tentar logo
+de novo.
+
+### A barra lateral
+
+As setas andam pela árvore, e a página acompanha. `Enter` ou `Tab` vai para a página. A seta para a direita em
+Playlists mostra cada uma delas.
 
 ### O ecrã inicial
 
-O Monsun abre aqui. Tem um campo de pesquisa e três listas curtas. `Tab` passa de uma para a seguinte, e as
-setas andam dentro de cada uma:
+O Monsun abre aqui. Mostra capas em filas, cada uma com um título: os podcasts e audiolivros que não acabou, o
+que ouviu por último e recomendações do servidor e dos serviços de música.
 
-- **Continuar a ouvir:** os podcasts e audiolivros que não acabou e, depois, o que ouviu por último.
-- **A sua biblioteca:** Artistas, Álbuns, Faixas, Playlists, Estações de rádio, Podcasts, Audiolivros,
-  Géneros, Favoritos e as pastas dos seus serviços de música.
-- **Descobrir:** recomendações do servidor e dos serviços de música. Cada uma diz de que grupo vem. A
-  última linha, Todas as recomendações, abre todos os grupos.
+- As setas andam entre as capas, em todas as direções.
+- `Home` e `End` vão para o início e o fim de uma fila, e `Ctrl+Home` e `Ctrl+End` para a primeira e a última capa.
+- Escreva o início de um nome para ir até ele.
+- Mostrar tudo, nas filas que acabam assim, abre tudo o que a fila tem.
 
-Continuar a ouvir termina com linhas que abrem tudo o que ouviu ou não acabou. Esta lista não aparece
-enquanto não tiver nada.
+### Álbuns
+
+Um álbum tem a capa, o artista e botões para o reproduzir, reproduzir por ordem aleatória, juntar aos favoritos e
+mais. `Tab` passa deles para as faixas.
 
 ### Abrir
 
@@ -103,8 +116,6 @@ enquanto não tiver nada.
 - `Backspace` volta atrás.
 - `Alt+Home` volta ao ecrã inicial a partir de qualquer sítio.
 - A tecla do menu de contexto, ou `Shift+F10`, tem tudo o que pode fazer com o item.
-
-O que abre ocupa o lugar do ecrã inicial, numa só lista.
 
 ### Fechar a janela
 
@@ -115,8 +126,8 @@ Sair, ou prima `Ctrl+Q`. Este computador deixa então de ser um leitor.
 
 ### Pesquisar
 
-Prima `Ctrl+F` em qualquer sítio, ou use o campo de pesquisa do ecrã inicial. Escreva e prima `Enter`. O
-campo Tipo, ao lado, limita a pesquisa a artistas, álbuns, faixas e outros.
+Prima `Ctrl+F` em qualquer sítio, ou use o campo de pesquisa da barra lateral. Escreva e prima `Enter`. O
+campo Tipo, por baixo, limita a pesquisa a artistas, álbuns, faixas e outros.
 
 ### Saltar para um nome
 
@@ -130,7 +141,7 @@ escreva: só ficam as linhas com esse texto.
 - `Enter` vai para a lista.
 - `Escape` traz todas as linhas de volta.
 
-Pode filtrar a biblioteca, o conteúdo de artistas, álbuns, playlists e podcasts, e as pastas de um serviço
+Pode filtrar a biblioteca, o conteúdo de artistas, playlists e podcasts, e as pastas de um serviço
 de música.
 
 ### Ordenar
@@ -166,7 +177,7 @@ Enquanto algo toca:
 | `Ctrl+M` | Silenciar ou repor o som |
 | `Ctrl+T` | Diz o que está a tocar |
 
-`Ctrl+4`, ou o botão por baixo da lista, abre os controlos do leitor: leitor, posição, volume, silenciar,
+`Ctrl+4`, ou o botão ao fundo da janela que diz o que está a tocar, abre os controlos do leitor: leitor, posição, volume, silenciar,
 ordem aleatória, repetir, transição gradual e um botão para adicionar o que está a tocar aos favoritos. `Escape` fecha-os.
 
 A música vai para o leitor que controla, que pode não ser este computador. Veja [Leitores](#leitores).
@@ -314,7 +325,7 @@ Liga-as ou desliga-as, e muda-as.
 **O servidor não aparece.** Escreva o endereço, com a porta, como `http://192.168.1.10:8095`. No macOS,
 confirme que o Monsun está permitido em Definições do Sistema > Privacidade e segurança > Rede local.
 
-**Não há som.** Veja que leitor controla: o botão por baixo da lista diz qual é. Se for este computador,
+**Não há som.** Veja que leitor controla: o fundo da janela diz qual é. Se for este computador,
 confirme a saída de som nas preferências. A barra de estado diz o que o leitor dele está a fazer.
 
 **Este computador não está na lista de leitores.** Confirme que "Usar este computador como leitor" está
@@ -337,7 +348,7 @@ aconteceu.
 | `Ctrl+1`, `Ctrl+2`, `Ctrl+3` | Música, fila, leitores |
 | `Ctrl+4` | Os controlos do leitor |
 | `Alt+Home` | O ecrã inicial |
-| `F6` | Entre as listas e o que está a tocar |
+| `F6`, `Shift+F6` | Área seguinte, área anterior |
 | `Ctrl+F` | Pesquisar |
 | `Ctrl+Shift+F` | Filtrar |
 | `Ctrl+Shift+S` | Ordenar |

@@ -424,7 +424,7 @@ impl List {
     }
 
     fn set_look(&self, look: Look) {
-        // Lists that wxWidgets draws itself say nothing to screen readers.
+        // Only where they are native.
         let look = if platform::LIST_VIEWS {
             look
         } else {

@@ -55,8 +55,8 @@ pub fn has_focus_within(handle: *mut c_void) -> bool {
         .is_some_and(|focus| focus.isDescendantOf(view))
 }
 
-/// Whether wxWidgets' tables and icon views are the system's own, which screen readers know.
-/// Here it draws them itself, so other lists stand in for them.
+/// Whether wxWidgets' tables and icon views are the system's own. Here it draws them itself, so
+/// plain lists stand in for them until there are native ones.
 pub const LIST_VIEWS: bool = false;
 
 /// For icon views, which aren't used here.

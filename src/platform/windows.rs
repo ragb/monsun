@@ -140,7 +140,7 @@ pub fn focus_toolbar(toolbar: &ToolBar) -> bool {
     }
 }
 
-/// Whether wxWidgets' tables and icon views are the system's own, which screen readers know.
+/// Whether wxWidgets' tables and icon views are the system's own.
 pub const LIST_VIEWS: bool = true;
 
 /// Gives each item of an icon view this much room.

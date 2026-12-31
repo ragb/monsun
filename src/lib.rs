@@ -10,8 +10,8 @@
 extern crate monsun_core;
 
 pub use monsun_core::{
-    APP_NAME, api, auth, config, discovery, i18n, library, logging, model, order, player, rows, rt,
-    secrets, session,
+    APP_NAME, api, auth, config, discovery, i18n, library, live, logging, model, order, player,
+    rows, rt, secrets, session,
 };
 
 pub mod autostart;

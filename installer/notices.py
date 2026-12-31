@@ -55,14 +55,19 @@ This file is written by installer/notices.py.
 
 
 def packages_inside():
-    """The packages that end up in the program on some system, without build and test tools."""
+    """The packages that end up in the desktop program on some system, without build and test tools.
+
+    It starts from the app itself: the workspace's other members, such as the iOS bridge, aren't in the
+    installers.
+    """
     inside = {}
     for target in TARGETS:
         command = ["cargo", "metadata", "--locked", "--format-version", "1", "--filter-platform", target]
         metadata = json.loads(subprocess.run(command, cwd=REPO, check=True, stdout=subprocess.PIPE).stdout)
         packages = {package["id"]: package for package in metadata["packages"]}
         nodes = {node["id"]: node for node in metadata["resolve"]["nodes"]}
-        left, seen = list(metadata["workspace_members"]), set()
+        app = next(p["id"] for p in metadata["packages"] if p["name"] == "monsun" and p["id"] in metadata["workspace_members"])
+        left, seen = [app], set()
         while left:
             id = left.pop()
             if id in seen:

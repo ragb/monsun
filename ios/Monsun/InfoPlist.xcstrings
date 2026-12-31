@@ -1,0 +1,32 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "CFBundleDisplayName": {
+      "shouldTranslate": false
+    },
+    "NSLocalNetworkUsageDescription": {
+      "comment": "Asked before looking for servers on the network",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monsun looks for Music Assistant servers on your network and connects to the one you choose."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Monsun procura servidores do Music Assistant na sua rede e se conecta ao que você escolher."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Monsun procura servidores do Music Assistant na sua rede e liga-se ao que escolher."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

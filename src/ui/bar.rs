@@ -569,7 +569,7 @@ impl App {
 }
 
 /// What `player` plays, in full.
-pub fn describe_playing(live: &super::live::Live, player: &crate::model::Player) -> String {
+pub fn describe_playing(live: &crate::live::Live, player: &crate::model::Player) -> String {
     let leader = live.leader(player);
     let Some(mut text) = leader.now_playing() else {
         return tr!("Nothing").into();

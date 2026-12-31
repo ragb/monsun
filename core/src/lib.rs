@@ -11,11 +11,13 @@ pub mod auth;
 pub mod config;
 pub mod discovery;
 pub mod library;
+pub mod live;
 pub mod logging;
 pub mod model;
 pub mod order;
 pub mod player;
 pub mod rows;
+#[cfg(not(target_os = "ios"))]
 pub mod secrets;
 pub mod session;
 

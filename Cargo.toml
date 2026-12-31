@@ -1,7 +1,7 @@
 [workspace]
-members = [".", "core"]
+members = [".", "core", "ffi"]
 # `cargo build`, `test` and `clippy` here cover both.
-default-members = [".", "core"]
+default-members = [".", "core", "ffi"]
 
 [workspace.dependencies]
 # Music Assistant 2.11 speaks the encrypted protocol, which is newer than 0.4.0 on crates.io.

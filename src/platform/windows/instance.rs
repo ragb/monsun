@@ -1,4 +1,6 @@
-//! The running copy waits for named events, which a second launch sets.
+//! The running copy waits for named events, which a second launch sets. They're local to the
+//! Windows session, so a user signed in twice, as over Remote Desktop, has a copy in each: each
+//! session has its own screen, tray and media keys.
 
 use std::time::{Duration, Instant};
 
@@ -54,28 +56,38 @@ pub fn request_exit() -> bool {
         return true;
     }
     let deadline = Instant::now() + EXIT_WAIT;
-    let name = event_name("exit");
-    while Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(100));
-        // SAFETY: as in `signal`. The running copy holds the event until it ends.
-        unsafe {
-            let event = OpenEventW(EVENT_MODIFY_STATE, 0, name.as_ptr());
-            if event.is_null() {
-                return true;
-            }
-            CloseHandle(event);
+    while running() {
+        if Instant::now() >= deadline {
+            return false;
         }
+        std::thread::sleep(Duration::from_millis(100));
     }
-    false
+    true
+}
+
+/// Whether a copy is there: the running copy holds the exit event until it ends.
+fn running() -> bool {
+    let name = event_name("exit");
+    // SAFETY: as in `signal`.
+    unsafe {
+        let event = OpenEventW(EVENT_MODIFY_STATE, 0, name.as_ptr());
+        if event.is_null() {
+            return false;
+        }
+        CloseHandle(event);
+    }
+    true
 }
 
 /// The claim to being the running copy.
 pub struct Instance {
-    events: [usize; 2],
+    /// The show and exit events, and one of its own that stops the listening.
+    events: [usize; 3],
 }
 
 impl Instance {
-    /// Claims to be the running copy, or returns `None` if there is one already.
+    /// Claims to be the running copy, or returns `None` if there is one already. Waits for one
+    /// that is closing to end.
     pub fn claim() -> Option<Self> {
         let create = |kind: &str| {
             let name = event_name(kind);
@@ -91,9 +103,21 @@ impl Instance {
             unsafe { CloseHandle(show as HANDLE) };
             return None;
         }
+        // One that is closing has let go of the show event already, but not of the exit event.
+        let deadline = Instant::now() + EXIT_WAIT;
+        while running() {
+            if Instant::now() >= deadline {
+                // SAFETY: as above.
+                unsafe { CloseHandle(show as HANDLE) };
+                return None;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
         let (exit, _) = create("exit");
+        // SAFETY: an unnamed event, set by hand; the handle lives as long as the program.
+        let stop = unsafe { CreateEventW(std::ptr::null(), 1, 0, std::ptr::null()) };
         Some(Self {
-            events: [show, exit],
+            events: [show, exit, stop as usize],
         })
     }
 
@@ -103,13 +127,26 @@ impl Instance {
         std::thread::spawn(move || {
             let handles = events.map(|e| e as HANDLE);
             loop {
-                // SAFETY: the handles stay open for the program's lifetime.
-                match unsafe { WaitForMultipleObjects(2, handles.as_ptr(), 0, INFINITE) } {
+                // SAFETY: the handles stay open while this waits; only this thread closes one.
+                match unsafe { WaitForMultipleObjects(3, handles.as_ptr(), 0, INFINITE) } {
                     WAIT_OBJECT_0 => asked(Ask::Show),
                     n if n == WAIT_OBJECT_0 + 1 => asked(Ask::Exit),
+                    n if n == WAIT_OBJECT_0 + 2 => {
+                        // So that the next launch knows it's free to run.
+                        // SAFETY: no longer waited for.
+                        unsafe { CloseHandle(handles[0]) };
+                        return;
+                    }
                     _ => return,
                 }
             }
         });
+    }
+
+    /// Stops listening, as this copy is closing. A launch from now on waits for it to end, and
+    /// then runs on its own.
+    pub fn close(&self) {
+        // SAFETY: the stop event stays open for the program's lifetime.
+        unsafe { SetEvent(self.events[2] as HANDLE) };
     }
 }

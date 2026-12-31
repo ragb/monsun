@@ -16,7 +16,10 @@ fn main() {
         ));
     }
     let Some(instance) = instance::Instance::claim() else {
-        instance::request_show();
+        // Started hidden, as at sign-in, it leaves the running copy as it is.
+        if !args.tray {
+            instance::request_show();
+        }
         return;
     };
     let _log = logging::init()

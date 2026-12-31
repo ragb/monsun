@@ -82,6 +82,11 @@ fn dialogs() -> Vec<HWND> {
     found
 }
 
+/// Windows draws icons from its own icon fonts instead: see `pictures::glyph`.
+pub fn symbol(_name: &str, _side: i32, _part: f64) -> Option<Vec<u8>> {
+    None
+}
+
 pub fn dialogs_open() -> bool {
     !dialogs().is_empty()
 }

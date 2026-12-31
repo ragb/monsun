@@ -158,6 +158,76 @@ fn dialogs() -> Vec<Retained<NSWindow>> {
         .collect()
 }
 
+/// How much each pixel of a square of `side` is covered by the SF Symbol `name`, which takes
+/// `part` of it: the icons Apple's own apps have. `None` if there's no such symbol.
+pub fn symbol(name: &str, side: i32, part: f64) -> Option<Vec<u8>> {
+    use objc2::runtime::AnyClass;
+    use objc2_foundation::{NSPoint, NSRect, NSSize};
+
+    let side_px = isize::try_from(side).ok().filter(|s| *s > 0)?;
+    let (image_class, rep_class, context_class) = (
+        AnyClass::get(c"NSImage")?,
+        AnyClass::get(c"NSBitmapImageRep")?,
+        AnyClass::get(c"NSGraphicsContext")?,
+    );
+    // SAFETY: AppKit's documented class and instance methods, with the types they take. The
+    // bitmap is ours alone, and its pixels are read before it goes.
+    unsafe {
+        let none: *const AnyObject = std::ptr::null();
+        let image: Option<Retained<AnyObject>> = msg_send![
+            image_class,
+            imageWithSystemSymbolName: &*NSString::from_str(name),
+            accessibilityDescription: none
+        ];
+        let image = image?;
+        let rep: Option<Retained<AnyObject>> = msg_send![
+            msg_send![rep_class, alloc],
+            initWithBitmapDataPlanes: std::ptr::null_mut::<*mut u8>(),
+            pixelsWide: side_px,
+            pixelsHigh: side_px,
+            bitsPerSample: 8_isize,
+            samplesPerPixel: 4_isize,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: ns_string!("NSDeviceRGBColorSpace"),
+            bytesPerRow: side_px * 4,
+            bitsPerPixel: 32_isize
+        ];
+        let rep = rep?;
+        let context: Option<Retained<AnyObject>> =
+            msg_send![context_class, graphicsContextWithBitmapImageRep: &*rep];
+        let context = context?;
+        let _: () = msg_send![context_class, saveGraphicsState];
+        let _: () = msg_send![context_class, setCurrentContext: &*context];
+        // As large as `part` of the square allows, in its own proportions, in the middle.
+        let size: NSSize = msg_send![&image, size];
+        let room = f64::from(side) * part;
+        let scale = room / size.width.max(size.height).max(1.0);
+        let (width, height) = (size.width * scale, size.height * scale);
+        let at = NSPoint::new(
+            (f64::from(side) - width) / 2.0,
+            (f64::from(side) - height) / 2.0,
+        );
+        let rect = NSRect::new(at, NSSize::new(width, height));
+        let whole = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(0.0, 0.0));
+        // 2 is NSCompositingOperationSourceOver.
+        let _: () = msg_send![&image, drawInRect: rect, fromRect: whole, operation: 2_usize, fraction: 1.0_f64];
+        let _: () = msg_send![context_class, restoreGraphicsState];
+        let data: *const u8 = msg_send![&rep, bitmapData];
+        if data.is_null() {
+            return None;
+        }
+        let pixels = std::slice::from_raw_parts(data, (side_px * side_px * 4) as usize);
+        // Symbols are drawn in one colour: how much shows is in the alpha. AppKit counts rows
+        // from the bottom, and wxWidgets from the top.
+        let rows = pixels.chunks_exact(side_px as usize * 4).rev();
+        Some(
+            rows.flat_map(|row| row.as_chunks::<4>().0.iter().map(|p| p[3]))
+                .collect(),
+        )
+    }
+}
+
 pub fn dialogs_open() -> bool {
     !dialogs().is_empty()
 }
@@ -182,4 +252,29 @@ pub fn close_dialogs() -> bool {
         }
     }
     !open.is_empty()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::symbol;
+
+    #[test]
+    fn icons_are_drawn_from_the_systems_symbols() {
+        let side = 40;
+        let play = symbol("play.fill", side, 0.8).expect("macOS has play.fill");
+        assert_eq!(play.len(), (side * side) as usize);
+        // Some of the square is the triangle and some isn't, with the corners left clear.
+        let covered = play.iter().filter(|a| **a > 128).count();
+        assert!(
+            covered > 100 && covered < play.len() / 2,
+            "{covered} pixels covered"
+        );
+        assert_eq!(play[0], 0);
+        assert!(symbol("no.such.symbol.here", side, 0.8).is_none());
+        // The right way up: a note's head, at its foot, is most of it.
+        let note = symbol("music.note", side, 0.8).expect("macOS has music.note");
+        let (top, bottom) = note.split_at(note.len() / 2);
+        let ink = |half: &[u8]| half.iter().map(|a| u32::from(*a)).sum::<u32>();
+        assert!(ink(bottom) > ink(top), "upside down");
+    }
 }

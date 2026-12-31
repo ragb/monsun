@@ -199,6 +199,22 @@ pub struct App {
     instance: Instance,
 }
 
+/// Makes the window no narrower than the player bar needs, which is across all of it: with the
+/// words on its buttons, in some languages and on some systems, that's more than the usual
+/// narrowest window, and the last buttons were cut off.
+fn fit_player_bar(frame: &Frame, bar: &Panel) {
+    let border = frame.get_size().width - frame.get_client_size().width;
+    let needed = bar.get_best_size().width + border;
+    let least = frame.get_min_size();
+    if needed > least.width {
+        frame.set_min_size(Size::new(needed, least.height));
+        let now = frame.get_size();
+        if now.width < needed {
+            frame.set_size(Size::new(needed, now.height));
+        }
+    }
+}
+
 impl App {
     fn new(config: Config, instance: Instance) -> Rc<Self> {
         let frame = Frame::builder().with_title(crate::APP_NAME).build();
@@ -255,6 +271,7 @@ impl App {
         sizer.add(&split, 1, SizerFlag::Expand, 0);
         sizer.add(&player_bar.panel, 0, SizerFlag::Expand, 0);
         panel.set_sizer(sizer, true);
+        fit_player_bar(&frame, &player_bar.panel);
         let toolbar = toolbar(&frame);
         frame.set_menu_bar(commands::menu_bar());
         frame

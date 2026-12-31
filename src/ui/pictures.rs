@@ -10,6 +10,7 @@ use wxdragon::prelude::*;
 
 use super::App;
 use crate::api::image_url;
+use crate::platform;
 
 /// How many covers stay in memory.
 const KEPT: usize = 600;
@@ -108,12 +109,38 @@ pub enum Icon {
     Music = 0xE8D6,
 }
 
+impl Icon {
+    /// The SF Symbol for it, as macOS draws it.
+    const fn symbol(self) -> &'static str {
+        match self {
+            Self::Back => "chevron.backward",
+            Self::Refresh => "arrow.clockwise",
+            Self::Sort => "arrow.up.arrow.down",
+            Self::Filter => "line.3.horizontal.decrease",
+            Self::Queue => "list.bullet",
+            Self::Players => "hifispeaker.2",
+            Self::Previous => "backward.fill",
+            Self::Play => "play.fill",
+            Self::Pause => "pause.fill",
+            Self::Next => "forward.fill",
+            Self::Shuffle => "shuffle",
+            Self::Repeat => "repeat",
+            Self::More => "ellipsis",
+            Self::Music => "music.note",
+        }
+    }
+}
+
 /// The size icons are measured at.
 const POINTS: i32 = 12;
 
-/// How much each pixel of a square of `side` is covered by `icon`, which takes `part` of it.
-/// `None` where the system has no such font.
+/// How much each pixel of a square of `side` is covered by `icon`, which takes `part` of it:
+/// from the system's own icons on macOS, from Windows' icon fonts there. `None` where the
+/// system has neither.
 fn glyph(icon: Icon, side: i32, part: f64) -> Option<Vec<u8>> {
+    if let Some(symbol) = platform::symbol(icon.symbol(), side, part) {
+        return Some(symbol);
+    }
     let mut font = ["Segoe Fluent Icons", "Segoe MDL2 Assets"]
         .into_iter()
         .find_map(|name| {

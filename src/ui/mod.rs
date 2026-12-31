@@ -84,9 +84,9 @@ pub fn run(instance: Instance, hidden: bool) -> Result<()> {
         translations::tell_wx();
         wx.set_app_name(crate::APP_NAME);
         wx.set_app_display_name(crate::APP_NAME);
-        let app = App::new(config);
+        let app = App::new(config, instance);
         APP.with(|a| *a.borrow_mut() = Some(Rc::clone(&app)));
-        instance.listen(|ask| {
+        app.instance.listen(|ask| {
             if ask == Ask::Exit {
                 // Should the window be stuck, the program still ends while the installer waits.
                 std::thread::spawn(|| {
@@ -194,10 +194,12 @@ pub struct App {
     hidden_since: Cell<Option<Instant>>,
     timer: Timer<Frame>,
     quitting: Cell<bool>,
+    /// What makes this the only copy. Told when it's closing, so that a launch then isn't lost.
+    instance: Instance,
 }
 
 impl App {
-    fn new(config: Config) -> Rc<Self> {
+    fn new(config: Config, instance: Instance) -> Rc<Self> {
         let frame = Frame::builder().with_title(crate::APP_NAME).build();
         window_geometry::apply_defaults(&frame, Size::new(1100, 780), Size::new(800, 560));
         let rect = config.window.map(|[x, y, w, h]| Rect {
@@ -293,6 +295,7 @@ impl App {
             tray: RefCell::default(),
             hidden_since: Cell::new(None),
             quitting: Cell::new(false),
+            instance,
         });
         app.bind();
         app
@@ -461,6 +464,7 @@ impl App {
     /// Quits, whatever is open.
     fn exit(self: &Rc<Self>) {
         self.quitting.set(true);
+        self.instance.close();
         // Closing the window under a dialog upsets wxWidgets, so once they're gone.
         if !self.frame.is_shown() && self.visibility.has_dialog() {
             // Hidden along with the window; it answers only when shown.
@@ -483,6 +487,7 @@ impl App {
     fn shut_down(&self) {
         tracing::info!("closing");
         self.quitting.set(true);
+        self.instance.close();
         self.timer.stop();
         let geometry = window_geometry::capture(&self.frame);
         {

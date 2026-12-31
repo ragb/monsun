@@ -85,6 +85,13 @@ pub fn start_logging() {
         .try_init();
 }
 
+/// Where the server at `server` has the picture `image`, at least `pixels` wide if it can be.
+#[uniffi::export]
+pub fn image_url(server: String, image: String, pixels: u32) -> Option<String> {
+    let base = Url::parse(&server).ok()?;
+    Some(api::image_url(&base, &image, pixels).to_string())
+}
+
 // ---------------------------------------------------------------------------------------------
 // Finding a server and signing in
 
@@ -319,6 +326,8 @@ pub struct MediaItem {
     /// Whether it opens into a list rather than playing by itself.
     pub opens: bool,
     pub path: Option<String>,
+    /// What the server calls its cover or photo: see [`image_url`].
+    pub image: Option<String>,
 }
 
 impl From<&Item> for MediaItem {
@@ -338,6 +347,7 @@ impl From<&Item> for MediaItem {
             playable: item.playable && item.available,
             opens: item.kind.opens(),
             path: item.path.clone(),
+            image: item.image.clone(),
         }
     }
 }
@@ -503,6 +513,8 @@ pub struct PlayerInfo {
     pub elapsed: f64,
     /// The queue it plays from, if it plays one.
     pub queue: Option<QueueInfo>,
+    /// The cover of what plays: see [`image_url`].
+    pub image: Option<String>,
     /// "playing Song by Ana, grouped with Bathroom".
     pub brief: String,
 }
@@ -550,6 +562,11 @@ fn player_info(live: &Live, player: &Player, here: Option<&str>) -> PlayerInfo {
             |q| q.position.seconds(q.state),
         ),
         queue: queue.map(QueueInfo::from),
+        image: queue.and_then(|q| {
+            q.image
+                .clone()
+                .or_else(|| q.current.as_ref()?.image.clone())
+        }),
         brief: live.brief(player),
     }
 }
@@ -580,6 +597,28 @@ pub enum ListSource {
     Browse {
         path: Option<String>,
     },
+    /// The favorites of every kind, as shelves.
+    Favorites,
+    /// Every group of recommendations, as shelves.
+    Discover,
+    /// One group of recommendations.
+    Row {
+        provider: String,
+        item_id: String,
+    },
+    /// Items that came with something else, such as a group of recommendations.
+    Given {
+        items: Vec<MediaItem>,
+    },
+    TopTracks {
+        item: MediaItem,
+    },
+    SimilarArtists {
+        item: MediaItem,
+    },
+    SimilarTracks {
+        item: MediaItem,
+    },
 }
 
 impl ListSource {
@@ -598,6 +637,88 @@ impl ListSource {
                 kind: kind.map(MediaKind::core),
             },
             Self::Browse { path } => Source::Browse(path.clone()),
+            Self::Favorites => Source::Favorites,
+            Self::Discover => Source::Discover,
+            Self::Row { provider, item_id } => Source::Row {
+                provider: provider.clone(),
+                item_id: item_id.clone(),
+            },
+            Self::Given { items } => Source::Given(items.iter().map(MediaItem::core).collect()),
+            Self::TopTracks { item } => Source::TopTracks(Box::new(item.core())),
+            Self::SimilarArtists { item } => Source::SimilarArtists(Box::new(item.core())),
+            Self::SimilarTracks { item } => Source::SimilarTracks(Box::new(item.core())),
+        }
+    }
+
+    /// The same as the core's, for the sources Swift can open.
+    fn from_core(source: &Source) -> Option<Self> {
+        Some(match source {
+            Source::Library { kind, favorites } => Self::Library {
+                kind: (*kind).into(),
+                favorites: *favorites,
+            },
+            Source::RecentlyPlayed => Self::RecentlyPlayed,
+            Source::InProgress => Self::InProgress,
+            Source::Inside(item) => Self::Inside {
+                item: MediaItem::from(item.as_ref()),
+            },
+            Source::ArtistTracks(item) => Self::ArtistTracks {
+                item: MediaItem::from(item.as_ref()),
+            },
+            Source::Search { text, kind } => Self::Search {
+                text: text.clone(),
+                kind: kind.map(MediaKind::from),
+            },
+            Source::Browse(path) => Self::Browse { path: path.clone() },
+            Source::Favorites => Self::Favorites,
+            Source::Discover => Self::Discover,
+            Source::Row { provider, item_id } => Self::Row {
+                provider: provider.clone(),
+                item_id: item_id.clone(),
+            },
+            Source::Given(items) => Self::Given {
+                items: items.iter().map(MediaItem::from).collect(),
+            },
+            Source::TopTracks(item) => Self::TopTracks {
+                item: MediaItem::from(item.as_ref()),
+            },
+            Source::SimilarArtists(item) => Self::SimilarArtists {
+                item: MediaItem::from(item.as_ref()),
+            },
+            Source::SimilarTracks(item) => Self::SimilarTracks {
+                item: MediaItem::from(item.as_ref()),
+            },
+            Source::Home => return None,
+        })
+    }
+}
+
+/// Items under a heading, such as one kind of what a search found, or a group of
+/// recommendations.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct Shelf {
+    pub title: String,
+    /// The first of them: a shelf holds a dozen.
+    pub items: Vec<MediaItem>,
+    /// All of them, when there are more than the shelf shows.
+    pub all: Option<ListSource>,
+}
+
+impl From<&library::Shelf> for Shelf {
+    fn from(shelf: &library::Shelf) -> Self {
+        let all = shelf.entries.iter().find_map(|e| match e {
+            Entry::Link { source, .. } => ListSource::from_core(source),
+            Entry::Item(_) => None,
+        });
+        Self {
+            title: shelf.title.clone(),
+            items: shelf
+                .entries
+                .iter()
+                .filter_map(Entry::item)
+                .map(MediaItem::from)
+                .collect(),
+            all,
         }
     }
 }
@@ -607,6 +728,8 @@ pub struct Page {
     pub items: Vec<MediaItem>,
     /// Where the next page starts, if there may be one.
     pub next: Option<u32>,
+    /// For what has several kinds of things, such as a search, the items in groups instead.
+    pub shelves: Vec<Shelf>,
 }
 
 /// What playing something does with the queue.
@@ -1083,22 +1206,39 @@ impl MonsunSession {
                 .map(MediaItem::from)
                 .collect(),
             next: listing.next.map(|n| n as u32),
+            shelves: listing.shelves.iter().flatten().map(Shelf::from).collect(),
         })
+    }
+
+    /// The start screen: what to go on listening to, then the server's recommendations.
+    pub async fn home(&self) -> Result<Vec<Shelf>> {
+        let client = self.client()?;
+        let shelves = monsun_core::rt()
+            .spawn(async move {
+                let (going_on, discover) = futures_util::join!(
+                    library::going_on(&client),
+                    library::discover(&client, false)
+                );
+                // Either one alone is still worth showing.
+                let mut shelves = going_on.unwrap_or_default();
+                shelves.extend(discover.unwrap_or_default());
+                shelves
+            })
+            .await
+            .map_err(|e| MonsunError::Failed(e.to_string()))?;
+        Ok(shelves.iter().map(Shelf::from).collect())
     }
 
     /// The best match for `text` among artists, albums, playlists, tracks and radio stations,
     /// for playing something by voice. An exact name wins, in that order of kinds.
     pub async fn best_match(&self, text: String) -> Result<Option<MediaItem>> {
-        let page = self
-            .list(
-                ListSource::Search {
-                    text: text.clone(),
-                    kind: None,
-                },
-                0,
-                25,
-            )
-            .await?;
+        let client = self.client()?;
+        let wanted_text = text.clone();
+        let found = monsun_core::rt()
+            .spawn(async move { library::search_items(&client, &wanted_text).await })
+            .await
+            .map_err(|e| MonsunError::Failed(e.to_string()))??;
+        let found: Vec<MediaItem> = found.iter().map(MediaItem::from).collect();
         let wanted = text.trim().to_lowercase();
         let rank = |item: &MediaItem| match item.kind {
             MediaKind::Artist => 0,
@@ -1108,7 +1248,7 @@ impl MonsunSession {
             MediaKind::Radio => 4,
             _ => 9,
         };
-        let playable = page.items.into_iter().filter(|i| rank(i) < 9);
+        let playable = found.into_iter().filter(|i| rank(i) < 9);
         let mut items: Vec<MediaItem> = playable.collect();
         items.sort_by_key(|i| (i.name.to_lowercase() != wanted, rank(i)));
         Ok(items.into_iter().next())

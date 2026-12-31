@@ -17,6 +17,7 @@ name = "uniffi-bindgen"
 path = "src/bin/uniffi-bindgen.rs"
 
 [dependencies]
+futures-util = "0.3"
 monsun-core = { path = "../core" }
 serde_json = "1"
 tracing = "0.1"

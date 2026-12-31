@@ -604,6 +604,21 @@ const SEARCH_GROUPS: [(&str, MediaType, Marked); 8] = [
     ("genres", MediaType::Genre, mark!("Genres")),
 ];
 
+/// Everything a search for `text` found, the likeliest kinds first, as one list. Unlike the
+/// groups `list` gives, none is cut to a shelf: for choosing among all of them.
+pub async fn search_items(client: &Client, text: &str) -> Result<Vec<Item>, ApiError> {
+    let args = json!({ "search_query": text, "limit": 25 });
+    Ok(found_items(&client.call("music/search", args).await?))
+}
+
+fn found_items(value: &Value) -> Vec<Item> {
+    SEARCH_GROUPS
+        .iter()
+        .filter_map(|(group, ..)| value.get(group))
+        .flat_map(Item::parse_list)
+        .collect()
+}
+
 /// What a search found: groups, or the one group asked for.
 fn found(value: &Value, text: &str, kind: Option<MediaType>) -> Listing {
     let groups = SEARCH_GROUPS.iter().map(|(group, kind, title)| {
@@ -694,5 +709,19 @@ mod tests {
         let tracks = json!({"tracks": [{"name": "T", "media_type": "track"}]});
         let tracks = found(&tracks, "x", Some(MediaType::Track));
         assert_eq!((tracks.entries.len(), tracks.shelves), (1, None));
+    }
+
+    #[test]
+    fn every_item_a_search_found_is_there_as_one_list() {
+        let tracks: Vec<Value> = (0..20)
+            .map(|i| json!({ "name": format!("t{i}"), "media_type": "track" }))
+            .collect();
+        let answer = json!({"tracks": tracks, "artists": [{"name": "A", "media_type": "artist"}]});
+        let all = found_items(&answer);
+        // More than a shelf holds, with the artists first, as in the groups.
+        assert_eq!(all.len(), 21);
+        assert_eq!(all[0].kind, MediaType::Artist);
+        // The groups cut them, which is why voice search can't use those.
+        assert!(found(&answer, "x", None).count() < 21);
     }
 }

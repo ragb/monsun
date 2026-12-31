@@ -7,18 +7,24 @@
 //! - Every command is in the menu bar with its key.
 //! - Nothing updates a control the user is on, unless it really changed.
 
+mod about;
 mod bar;
 mod choosers;
 pub(crate) mod commands;
 mod dialogs;
+mod group;
 mod home;
 mod hotkeys;
+mod list;
 mod live;
 pub(crate) mod media;
 mod music;
+mod pictures;
+mod player_bar;
 mod players;
 mod queue;
 mod settings;
+mod sidebar;
 mod sign_in;
 mod speech;
 mod translations;
@@ -47,14 +53,17 @@ use crate::player::{self, LocalPlayer, Status};
 use crate::rows::Rows;
 use crate::secrets;
 use crate::session::{Session, Update};
-use bar::{Bar, NowPlaying};
+use bar::Bar;
 use commands as id;
 use hotkeys::{Act, Hotkey, Hotkeys, Target};
 use live::{Changed, Live};
 use media::MediaKeys;
 use music::MusicPage;
+use pictures::{Covers, Icon};
+use player_bar::PlayerBar;
 use players::PlayersPage;
 use queue::QueuePage;
+use sidebar::Sidebar;
 use speech::Speech;
 
 thread_local! {
@@ -143,6 +152,10 @@ struct Account {
 
 pub struct App {
     frame: Frame,
+    toolbar: ToolBar,
+    /// Says that the connection is gone, while it is.
+    warning: InfoBar,
+    sidebar: Sidebar,
     visibility: Rc<Visibility>,
     pages: Pages,
     music: MusicPage,
@@ -150,9 +163,8 @@ pub struct App {
     players: PlayersPage,
     /// How the rows of both are worded.
     rows: Rc<RefCell<Rows>>,
-    now: NowPlaying,
-    to_queue: Button,
-    to_players: Button,
+    player_bar: PlayerBar,
+    covers: RefCell<Covers>,
     /// The controls in the player window, while it's open.
     bar: RefCell<Option<Rc<Bar>>>,
     /// Counts moves of its sliders, so only the last one is sent.
@@ -188,7 +200,7 @@ pub struct App {
 impl App {
     fn new(config: Config) -> Rc<Self> {
         let frame = Frame::builder().with_title(crate::APP_NAME).build();
-        window_geometry::apply_defaults(&frame, Size::new(720, 560), Size::new(480, 320));
+        window_geometry::apply_defaults(&frame, Size::new(1100, 780), Size::new(800, 560));
         let rect = config.window.map(|[x, y, w, h]| Rect {
             x,
             y,
@@ -210,37 +222,38 @@ impl App {
             ..Rows::default()
         };
         let rows = Rc::new(RefCell::new(rows));
-        let music = MusicPage::new(&panel, Rc::clone(&rows));
-        let queue = QueuePage::new(&panel, Rc::clone(&rows));
-        let players = PlayersPage::new(&panel);
+        let split = SplitterWindow::builder(&panel)
+            .with_style(SplitterWindowStyle::LiveUpdate)
+            .build();
+        let sidebar = Sidebar::new(&split);
+        let holder = Panel::builder(&split).build();
+        let warning = InfoBar::builder(&holder).build();
+        warning.add_button(id::RECONNECT, tr!("Reconnect now"));
+        let music = MusicPage::new(&holder, Rc::clone(&rows));
+        let queue = QueuePage::new(&holder, Rc::clone(&rows));
+        let players = PlayersPage::new(&holder);
         queue.panel.show(false);
         players.panel.show(false);
         let pages = Pages {
-            holder: panel,
+            holder,
             panels: [music.panel, queue.panel, players.panel],
             open: Cell::new(MUSIC),
         };
-        let now = NowPlaying::new(&panel);
-        // No access keys: the menus have those letters.
-        let to_queue = Button::builder(&panel).with_label(tr!("Queue")).build();
-        let to_players = Button::builder(&panel).with_label(tr!("Players")).build();
+        let player_bar = PlayerBar::new(&panel);
         let speech = Speech::new(StaticText::builder(&panel).with_label("").build());
         let sizer = BoxSizer::builder(Orientation::Vertical).build();
-        let gap = panel.from_dip_int(8);
+        sizer.add(&warning, 0, SizerFlag::Expand, 0);
         for page in &pages.panels {
-            sizer.add(page, 1, SizerFlag::Expand | SizerFlag::All, gap);
+            sizer.add(page, 1, SizerFlag::Expand, 0);
         }
-        let bottom = BoxSizer::builder(Orientation::Horizontal).build();
-        bottom.add(&now.button, 1, SizerFlag::Expand | SizerFlag::Right, gap);
-        bottom.add(&to_queue, 0, SizerFlag::Expand | SizerFlag::Right, gap);
-        bottom.add(&to_players, 0, SizerFlag::Expand, 0);
-        sizer.add_sizer(
-            &bottom,
-            0,
-            SizerFlag::Expand | SizerFlag::Left | SizerFlag::Right | SizerFlag::Bottom,
-            gap,
-        );
+        holder.set_sizer(sizer, true);
+        split.set_minimum_pane_size(panel.from_dip_int(160));
+        split.split_vertically(&sidebar.panel, &holder, panel.from_dip_int(230));
+        let sizer = BoxSizer::builder(Orientation::Vertical).build();
+        sizer.add(&split, 1, SizerFlag::Expand, 0);
+        sizer.add(&player_bar.panel, 0, SizerFlag::Expand, 0);
         panel.set_sizer(sizer, true);
+        let toolbar = toolbar(&frame);
         frame.set_menu_bar(commands::menu_bar());
         frame
             .create_status_bar(2, 0, -1, "status")
@@ -250,14 +263,16 @@ impl App {
             visibility: Rc::new(Visibility::new(frame)),
             timer: Timer::new(&frame),
             frame,
+            toolbar,
+            warning,
+            sidebar,
             pages,
             music,
             queue,
             players,
             rows,
-            now,
-            to_queue,
-            to_players,
+            player_bar,
+            covers: RefCell::default(),
             bar: RefCell::default(),
             slider_moves: Cell::new(0),
             speech,
@@ -288,24 +303,31 @@ impl App {
         MusicPage::bind(self);
         QueuePage::bind(self);
         PlayersPage::bind(self);
+        Sidebar::bind(self);
+        PlayerBar::bind(self);
         let weak = Rc::downgrade(self);
-        self.now.button.on_click(move |_| {
-            if let Some(app) = weak.upgrade() {
-                app.player_window();
+        // Windows leaves the arrows to the toolbar, but not the way out of it.
+        self.toolbar.on_char_hook(move |event| {
+            let (Some(app), WindowEventData::Keyboard(key)) = (weak.upgrade(), &event) else {
+                return;
+            };
+            let forward = group::tab(key);
+            let leaves = forward.is_some() || key.get_key_code() == Some(WXK_ESCAPE);
+            event.skip(!leaves);
+            match forward {
+                Some(true) => app.sidebar.search.set_focus(),
+                Some(false) => app.player_bar.focus_end(),
+                None if leaves => app.focus_list(),
+                None => {}
             }
         });
-        for (button, command) in [
-            (&self.to_queue, id::PAGE_QUEUE),
-            (&self.to_players, id::PAGE_PLAYERS),
-        ] {
-            let weak = Rc::downgrade(self);
-            button.on_click(move |_| {
-                if let Some(app) = weak.upgrade() {
-                    app.command(command);
-                }
-            });
-        }
-
+        let weak = Rc::downgrade(self);
+        self.warning.on_button(move |event| {
+            event.skip(false);
+            if let Some(app) = weak.upgrade() {
+                app.command(id::RECONNECT);
+            }
+        });
         let weak = Rc::downgrade(self);
         self.frame.on_menu(move |event| {
             if let Some(app) = weak.upgrade() {
@@ -344,6 +366,7 @@ impl App {
         self.timer.on_tick(move |_| {
             if let Some(app) = weak.upgrade() {
                 app.refresh_position();
+                app.refresh_player_bar_position();
                 app.refresh_now();
                 app.refresh_media();
                 app.check_tray();
@@ -630,6 +653,31 @@ impl App {
         self.start_local();
     }
 
+    /// Tries again now rather than after a while.
+    fn reconnect(self: &Rc<Self>) {
+        if let Some(account) = self.account.take() {
+            self.connect(account);
+        }
+    }
+
+    /// Shows what's wrong with the connection over the page, or that nothing is.
+    fn warn(&self, problem: Option<&str>) {
+        match problem {
+            Some(problem) => {
+                // Windows' own words for it can be on more than one line.
+                let problem = problem.split_whitespace().collect::<Vec<_>>().join(" ");
+                self.warning.show_message(&problem, InfoBarStyle::Warning);
+            }
+            None if self.warning.is_shown() => {
+                if platform::has_focus_within(self.warning.get_handle()) {
+                    self.focus_list();
+                }
+                self.warning.dismiss();
+            }
+            None => {}
+        }
+    }
+
     fn disconnect(self: &Rc<Self>) {
         self.session_number.set(self.session_number.get() + 1);
         self.session.take();
@@ -637,8 +685,15 @@ impl App {
         self.account.take();
         self.stop_local();
         self.live.replace(Live::default());
+        if self.music.home.has_focus() {
+            self.sidebar.set_focus();
+        }
         self.music.home.clear();
         self.music.reset();
+        self.covers.take();
+        self.refresh_playlists();
+        self.show_place();
+        self.warn(None);
         self.refresh();
         self.reload_queue();
     }
@@ -655,6 +710,7 @@ impl App {
                 self.client.replace(Some(client.clone()));
                 self.config.borrow_mut().user_name = user_name;
                 self.unsaved.set(true);
+                self.warn(None);
                 self.report(&tr!("Connected to {server_name}", server_name));
                 self.early_events.replace(Some(Vec::new()));
                 let work = async move {
@@ -674,6 +730,7 @@ impl App {
                         app.rows.borrow_mut().read_sources(&providers);
                         app.music.reword();
                         app.refresh_home(true);
+                        app.refresh_playlists();
                         // Newer than the answer: this computer's player often connects in between.
                         let early = app.early_events.take().unwrap_or_default();
                         let mut live = Live::new(&players, &queues);
@@ -698,7 +755,9 @@ impl App {
                 }
                 self.live.replace(Live::default());
                 self.refresh();
-                self.status(&tr!("{reason}. Trying again.", reason));
+                let reason = tr!("{reason}. Trying again.", reason);
+                self.status(&reason);
+                self.warn(Some(&reason));
             }
             Update::SignInExpired => {
                 self.disconnect();
@@ -738,6 +797,7 @@ impl App {
     fn refresh(self: &Rc<Self>) {
         self.refresh_now();
         self.refresh_bar();
+        self.refresh_player_bar();
         self.refresh_menu();
         self.refresh_players();
         self.refresh_queue();
@@ -771,7 +831,7 @@ impl App {
         let before = self.track.replace(track.clone());
         // Not the first one seen: the user just chose the player or the music.
         // On the button, the screen reader reads its new text already.
-        if self.now.button.has_focus() {
+        if self.player_bar.now.button.has_focus() {
             return;
         }
         if before.is_some()
@@ -1104,7 +1164,15 @@ impl App {
             id::PAGE_QUEUE => self.show_page(QUEUE),
             id::PAGE_PLAYERS => self.show_page(PLAYERS),
             id::PLAYER_WINDOW => self.player_window(),
-            id::NEXT_PANE => self.next_pane(),
+            id::NEXT_PANE => self.go_to_pane(1),
+            id::PREVIOUS_PANE => self.go_to_pane(-1),
+            id::RECONNECT => self.reconnect(),
+            listed
+                if (id::PLAYER_FIRST..id::PLAYER_FIRST + id::PLAYERS_LISTED as Id)
+                    .contains(&listed) =>
+            {
+                self.choose_listed_player((listed - id::PLAYER_FIRST) as usize);
+            }
             id::SEARCH => self.start_search(),
             // From the queue and the players, to the music as it was left.
             id::BACK if self.pages.open() != MUSIC => self.show_page(MUSIC),
@@ -1141,6 +1209,7 @@ impl App {
 
     fn show_page(&self, page: usize) {
         self.pages.show(page, || self.focus_list_of(page));
+        self.show_place();
     }
 
     fn focus_list(&self) {
@@ -1149,21 +1218,77 @@ impl App {
 
     fn focus_list_of(&self, page: usize) {
         match page {
+            // Nothing to be on yet.
+            MUSIC if self.music.at_home() && self.music.home.is_empty() => self.sidebar.set_focus(),
             MUSIC => self.music.set_focus(),
             QUEUE => self.queue.list.set_focus(),
             _ => self.players.list.set_focus(),
         }
     }
 
-    /// F6: between the list and what's playing.
-    fn next_pane(&self) {
-        let at_bottom = [&self.now.button, &self.to_queue, &self.to_players]
-            .iter()
-            .any(|b| b.has_focus());
-        if at_bottom || self.music.in_search() || self.music.in_filter() {
-            self.focus_list();
+    /// F6: around the toolbar, the sidebar, the page and the player.
+    fn go_to_pane(&self, by: isize) {
+        let now = if self.toolbar.has_focus() {
+            0
+        } else if self.sidebar.has_focus() {
+            1
+        } else if self.player_bar.has_focus() {
+            3
         } else {
-            self.now.button.set_focus();
+            2
+        };
+        let nothing =
+            self.pages.open() == MUSIC && self.music.at_home() && self.music.home.is_empty();
+        match (now + by).rem_euclid(4) {
+            0 if platform::focus_toolbar(&self.toolbar) => {}
+            0 if by < 0 => self.player_bar.set_focus(),
+            0 | 1 => self.sidebar.set_focus(),
+            // Past an empty page.
+            2 if nothing && by < 0 => self.sidebar.set_focus(),
+            2 if !nothing => self.focus_list(),
+            _ => self.player_bar.set_focus(),
         }
     }
+
+    /// `Tab` out of a page that is one stop.
+    fn leave_page(&self, forward: bool) {
+        if forward {
+            self.player_bar.set_focus();
+        } else {
+            self.sidebar.set_focus();
+        }
+    }
+}
+
+/// The commands for the page that's open.
+fn toolbar(frame: &Frame) -> ToolBar {
+    let bar = frame
+        .create_tool_bar(
+            Some(ToolBarStyle::Default | ToolBarStyle::Text),
+            ID_ANY as Id,
+        )
+        .expect("the window has no other toolbar");
+    let picture = |icon| {
+        let side = frame.from_dip_int(20) as u32;
+        let none = || Bitmap::from_rgba(&vec![0; (side * side * 4) as usize], side, side);
+        pictures::icon(frame, icon)
+            .or_else(none)
+            .unwrap_or_else(Bitmap::null_bitmap)
+    };
+    let add = |id, text: &str, icon| {
+        bar.add_tool(id, text, &picture(icon), text);
+    };
+    add(id::BACK, tr!("Back"), Icon::Back);
+    add(id::REFRESH, tr!("Refresh"), Icon::Refresh);
+    add(id::SORT, tr!("Sort"), Icon::Sort);
+    add(id::FILTER, tr!("Filter"), Icon::Filter);
+    bar.add_separator();
+    for (id, text, icon) in [
+        (id::PAGE_QUEUE, tr!("Queue"), Icon::Queue),
+        (id::PAGE_PLAYERS, tr!("Players"), Icon::Players),
+    ] {
+        bar.add_check_tool(id, text, &picture(icon), text);
+    }
+    bar.realize();
+    bar
 }

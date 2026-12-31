@@ -29,11 +29,14 @@ monsun-core = { path = "core" }
 anyhow = "1"
 auto-launch = "0.6.0"
 exact-slider = "0.1.1"
+futures-util = "0.3"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 key-chord = "0.2.2"
 live-region = "0.3.3"
 log = "0.4"
 quiet-list = "0.1.2"
 prismer = { version = "0.1.7", features = ["static"] }
+reqwest = { version = "0.13", default-features = false, features = ["native-tls"] }
 sendspin.workspace = true
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "io-util"] }

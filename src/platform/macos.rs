@@ -11,7 +11,8 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{MainThreadMarker, msg_send, sel};
 use objc2_app_kit::{NSApplication, NSPanel, NSView, NSWindow, NSWindowStyleMask};
-use wxdragon::prelude::Frame;
+use objc2_foundation::{NSString, ns_string};
+use wxdragon::prelude::{Frame, ListCtrl, Point, Size, ToolBar, WxWidget};
 
 pub use hotkeys::GlobalHotkeys;
 pub use media::MediaControls;
@@ -52,6 +53,40 @@ pub fn has_focus_within(handle: *mut c_void) -> bool {
     responder
         .downcast_ref::<NSView>()
         .is_some_and(|focus| focus.isDescendantOf(view))
+}
+
+/// Whether wxWidgets' tables and icon views are the system's own. Here it draws them itself, so
+/// plain lists stand in for them until there are native ones.
+pub const LIST_VIEWS: bool = false;
+
+/// For icon views, which aren't used here.
+pub fn space_icons(_list: &ListCtrl, _room: Size) {}
+
+/// For tables and icon views, which aren't used here.
+pub fn row_corner(_list: &ListCtrl, _index: usize) -> Option<Point> {
+    None
+}
+
+/// Not there: on macOS `Control+F5` goes to the toolbar, as in every program.
+pub fn focus_toolbar(_toolbar: &ToolBar) -> bool {
+    false
+}
+
+/// Names a widget for screen readers: other than by its text, or as a `group` of what's in it.
+pub fn name(widget: &impl WxWidget, name: &str, group: bool) {
+    // SAFETY: wxWidgets' handle of a window on macOS is its NSView, alive as long as the widget.
+    let Some(view) = (unsafe { widget.get_handle().cast::<NSView>().as_ref() }) else {
+        return;
+    };
+    let label = NSString::from_str(name);
+    // SAFETY: every NSView has these setters, of the NSAccessibility protocol.
+    unsafe {
+        if group {
+            let () = msg_send![view, setAccessibilityElement: true];
+            let () = msg_send![view, setAccessibilityRole: ns_string!("AXGroup")];
+        }
+        let () = msg_send![view, setAccessibilityLabel: &*label];
+    }
 }
 
 /// The dialogs on screen: wxWidgets makes them as panels with a title bar.

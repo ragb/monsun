@@ -69,28 +69,52 @@ in again.
 
 ## The window
 
-From top to bottom, the window has:
+Under the menu bar, which has every command and its key, the window has four areas:
 
-- the menu bar, with every command and its key
-- the start screen, or the list you opened
-- a button that says what's playing and opens the player's controls, then the **Queue** and **Players** buttons
-- the status bar, with the connection or the last message, and what this computer's player is doing
+- **The toolbar:** Back, Refresh, Sort, Filter, Queue and Players.
+- **The sidebar**, on the left: the search field, and a tree with the start screen, recommendations, everything in
+  your library, your playlists and the folders of your music providers.
+- **The page:** what you chose in the sidebar, or opened from there.
+- **The player**, at the foot: what's playing and its cover, Previous, Play, Next, Shuffle, Repeat, the position, the
+  volume, and which player you control.
 
-`Tab` moves between them. `F6` jumps between the lists and what's playing.
+`F6` goes to the next area, and `Shift+F6` to the previous one. On macOS they pass over the toolbar.
+
+A group of buttons is one stop for `Tab`. The arrows move inside it.
+
+Below it all is the status bar, with the connection or the last message, and what this computer's player is
+doing. If the connection is lost, a message above the page says why, with a button to try again at once.
+
+### The sidebar
+
+The arrows move through the tree, and the page follows. `Enter` or `Tab` goes to the page. The right arrow on
+Playlists shows each of them.
 
 ### The start screen
 
-Monsun opens here. It has a search field and three short lists. `Tab` moves from one to the next, and the
-arrows move inside each:
+Monsun opens here. It shows covers in rows, each with a heading: the podcasts and audiobooks you haven't
+finished, what you played last, and recommendations from your server and music services.
 
-- **Continue listening:** the podcasts and audiobooks you haven't finished, then what you played last.
-- **Your library:** Artists, Albums, Tracks, Playlists, Radio stations, Podcasts, Audiobooks, Genres,
-  Favorites, and the folders of your music providers.
-- **Discover:** recommendations from your server and music services. Each one says which group it comes
-  from. The last row, All recommendations, opens all the groups.
+- The arrows move between covers, in every direction.
+- `Home` and `End` go to the start and end of a row, and `Ctrl+Home` and `Ctrl+End` to the first and last cover.
+- Type the start of a name to go to it.
+- Show all, where a row ends with it, opens everything it has.
 
-Continue listening ends with rows that open everything you played or haven't finished. It isn't there
-while there's nothing in it.
+### Covers and tables
+
+Artists, albums, playlists, radio stations, podcasts and audiobooks are covers. Tracks, episodes, the queue and the
+players are tables, with a column for each detail. The arrows move through both, and typing the start of a name goes
+to it. On macOS they are lists with one line for each item.
+
+Favorites, recommendations, a search of everything and genres look like the start screen, with a row for each kind.
+
+### Artists, albums, playlists and podcasts
+
+Each has a page with its picture, and buttons to play it, shuffle it, make it a favorite and more. What's in it comes
+below, and `Tab` goes there.
+
+An artist's page has four tabs: Albums, Top tracks, All tracks and Similar artists. Press `Tab` to get to them, and the
+left and right arrows to change.
 
 ### Opening things
 
@@ -98,8 +122,6 @@ while there's nothing in it.
 - `Backspace` goes back.
 - `Alt+Home` goes back to the start screen from anywhere.
 - The context menu key, or `Shift+F10`, has everything you can do with the item.
-
-What you open takes the place of the start screen, as a single list.
 
 ### Closing the window
 
@@ -110,8 +132,8 @@ File > Exit, or press `Ctrl+Q`. This computer then stops being a player.
 
 ### Search
 
-Press `Ctrl+F` anywhere, or use the search field on the start screen. Type, and press `Enter`. The Kind field next to it limits the search to artists, albums,
-tracks and so on.
+Press `Ctrl+F` anywhere, or use the search field in the sidebar. Type, and press `Enter`. The Kind field below it limits the search
+to artists, albums, tracks and so on.
 
 ### Jump to a name
 
@@ -125,7 +147,7 @@ only the rows with that text stay.
 - `Enter` goes to the list.
 - `Escape` brings all the rows back.
 
-You can filter the library, what's inside artists, albums, playlists and podcasts, and the folders of a
+You can filter the library, what's inside artists, playlists and podcasts, and the folders of a
 music provider.
 
 ### Sort
@@ -161,7 +183,7 @@ While something plays:
 | `Ctrl+M` | Mute or unmute |
 | `Ctrl+T` | Says what's playing |
 
-`Ctrl+4`, or the button under the list, opens the player's controls: player, position, volume, mute,
+`Ctrl+4`, or the button at the foot of the window that says what's playing, opens the player's controls: player, position, volume, mute,
 shuffle, repeat, crossfade, and a button to add what's playing to the favorites. `Escape` closes them.
 
 The music goes to the player you control, which may not be this computer. See [Players](#players).
@@ -183,6 +205,8 @@ paused. When it stops, the keys go back to your other programs.
 - `Delete` removes it.
 - `Alt+Up` and `Alt+Down` move it.
 - `Backspace` goes back to your music.
+
+Two buttons above it save the queue as a playlist and clear it. `Shift+Tab` goes to them.
 
 The Queue menu also has shuffle (`Ctrl+H`), repeat, going on with similar music at the end, saving the
 queue as a playlist, and clearing it.
@@ -309,7 +333,7 @@ Turns them on or off, and changes them.
 **The server isn't found.** Type its address, with the port, such as `http://192.168.1.10:8095`. On macOS,
 check that Monsun is allowed in System Settings > Privacy & Security > Local Network.
 
-**There's no sound.** Check which player you control: the button under the list says it. If it's this
+**There's no sound.** Check which player you control: the foot of the window says it. If it's this
 computer, check the sound output in the preferences. The status bar says what its player is doing.
 
 **This computer isn't in the list of players.** Check that "Use this computer as a player" is on in the
@@ -331,7 +355,7 @@ program may have the same key: choose another one.
 | `Ctrl+1`, `Ctrl+2`, `Ctrl+3` | Music, queue, players |
 | `Ctrl+4` | The player's controls |
 | `Alt+Home` | The start screen |
-| `F6` | Between the lists and what's playing |
+| `F6`, `Shift+F6` | Next area, previous area |
 | `Ctrl+F` | Search |
 | `Ctrl+Shift+F` | Filter |
 | `Ctrl+Shift+S` | Sort |

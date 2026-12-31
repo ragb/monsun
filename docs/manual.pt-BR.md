@@ -73,29 +73,52 @@ e entre de novo.
 
 ## A janela
 
-De cima para baixo, a janela tem:
+Abaixo da barra de menus, que tem todos os comandos e suas teclas, a janela tem quatro áreas:
 
-- a barra de menus, com todos os comandos e suas teclas
-- a tela inicial, ou a lista que você abriu
-- um botão que diz o que está tocando e abre os controles do reprodutor, e depois os botões **Fila** e
-  **Reprodutores**
-- a barra de status, com a conexão ou a última mensagem, e o que o reprodutor deste computador está fazendo
+- **A barra de ferramentas:** Voltar, Atualizar, Ordenar, Filtrar, Fila e Reprodutores.
+- **A barra lateral**, à esquerda: o campo de pesquisa e uma árvore com a tela inicial, as recomendações, tudo o que
+  há na sua biblioteca, suas playlists e as pastas dos seus serviços de música.
+- **A página:** o que você escolheu na barra lateral, ou abriu a partir dela.
+- **O reprodutor**, embaixo: o que está tocando e a capa, Anterior, Reproduzir, Próxima, Ordem aleatória, Repetir, a
+  posição, o volume e o reprodutor que você controla.
 
-`Tab` passa de um para o outro. `F6` pula entre as listas e o que está tocando.
+`F6` vai para a próxima área e `Shift+F6` para a anterior. No macOS, elas pulam a barra de ferramentas.
+
+Um grupo de botões é uma única parada para o `Tab`. As setas andam dentro dele.
+
+Abaixo de tudo está a barra de status, com a conexão ou a última mensagem, e o que o reprodutor deste computador
+está fazendo. Se a conexão cair, uma mensagem acima da página diz por quê, com um botão para tentar de novo na hora.
+
+### A barra lateral
+
+As setas andam pela árvore, e a página acompanha. `Enter` ou `Tab` vai para a página. A seta para a direita em
+Playlists mostra cada uma delas.
 
 ### A tela inicial
 
-O Monsun abre aqui. Ela tem um campo de pesquisa e três listas curtas. `Tab` passa de uma para a próxima, e as
-setas andam dentro de cada uma:
+O Monsun abre aqui. Ela mostra capas em fileiras, cada uma com um título: os podcasts e audiolivros que você não
+terminou, o que ouviu por último e recomendações do servidor e dos serviços de música.
 
-- **Continuar ouvindo:** os podcasts e audiolivros que você não terminou e, depois, o que ouviu por último.
-- **Sua biblioteca:** Artistas, Álbuns, Faixas, Playlists, Estações de rádio, Podcasts, Audiolivros, Gêneros,
-  Favoritos e as pastas dos seus serviços de música.
-- **Descobrir:** recomendações do servidor e dos serviços de música. Cada uma diz de que grupo vem. A última
-  linha, Todas as recomendações, abre todos os grupos.
+- As setas andam entre as capas, em todas as direções.
+- `Home` e `End` vão para o começo e o fim de uma fileira, e `Ctrl+Home` e `Ctrl+End` para a primeira e a última capa.
+- Digite o começo de um nome para ir até ele.
+- Mostrar tudo, nas fileiras que terminam assim, abre tudo o que a fileira tem.
 
-Continuar ouvindo termina com linhas que abrem tudo o que você ouviu ou não terminou. Essa lista não aparece
-enquanto estiver vazia.
+### Capas e tabelas
+
+Os artistas, álbuns, playlists, estações de rádio, podcasts e audiolivros aparecem como capas. As faixas, os
+episódios, a fila e os reprodutores são tabelas, com uma coluna para cada detalhe. As setas andam por umas e outras, e
+digitar o começo de um nome vai até ele. No macOS são listas com uma linha para cada item.
+
+Os favoritos, as recomendações, a pesquisa de tudo e os gêneros são como a tela inicial, com uma fileira para cada tipo.
+
+### Artistas, álbuns, playlists e podcasts
+
+Cada um tem uma página com a imagem e botões para reproduzir, reproduzir em ordem aleatória, adicionar aos favoritos e
+mais. O que há dentro vem abaixo, e `Tab` vai até lá.
+
+A página de um artista tem quatro abas: Álbuns, Faixas mais populares, Todas as faixas e Artistas semelhantes.
+Pressione `Tab` para chegar a elas, e as setas para a esquerda e para a direita para mudar.
 
 ### Abrir
 
@@ -103,8 +126,6 @@ enquanto estiver vazia.
 - `Backspace` volta.
 - `Alt+Home` volta para a tela inicial de qualquer lugar.
 - A tecla do menu de contexto, ou `Shift+F10`, tem tudo o que você pode fazer com o item.
-
-O que você abre ocupa o lugar da tela inicial, em uma única lista.
 
 ### Fechar a janela
 
@@ -115,8 +136,8 @@ Sair, ou pressione `Ctrl+Q`. Este computador então deixa de ser um reprodutor.
 
 ### Pesquisar
 
-Pressione `Ctrl+F` em qualquer lugar, ou use o campo de pesquisa da tela inicial. Digite e pressione `Enter`. O
-campo Tipo, ao lado, limita a pesquisa a artistas, álbuns, faixas e outros.
+Pressione `Ctrl+F` em qualquer lugar, ou use o campo de pesquisa da barra lateral. Digite e pressione `Enter`. O
+campo Tipo, abaixo dele, limita a pesquisa a artistas, álbuns, faixas e outros.
 
 ### Pular para um nome
 
@@ -130,7 +151,7 @@ ficam só as linhas com esse texto.
 - `Enter` vai para a lista.
 - `Escape` traz todas as linhas de volta.
 
-Você pode filtrar a biblioteca, o conteúdo de artistas, álbuns, playlists e podcasts, e as pastas de um serviço
+Você pode filtrar a biblioteca, o conteúdo de artistas, playlists e podcasts, e as pastas de um serviço
 de música.
 
 ### Ordenar
@@ -166,7 +187,7 @@ Enquanto algo toca:
 | `Ctrl+M` | Silenciar ou reativar o som |
 | `Ctrl+T` | Diz o que está tocando |
 
-`Ctrl+4`, ou o botão abaixo da lista, abre os controles do reprodutor: reprodutor, posição, volume, silenciar,
+`Ctrl+4`, ou o botão embaixo na janela que diz o que está tocando, abre os controles do reprodutor: reprodutor, posição, volume, silenciar,
 ordem aleatória, repetir, transição gradual e um botão para adicionar o que está tocando aos favoritos. `Escape` fecha os
 controles.
 
@@ -190,6 +211,8 @@ tocando ou em pausa. Quando ele para, as teclas voltam para os seus outros progr
 - `Delete` retira a faixa.
 - `Alt+Seta para cima` e `Alt+Seta para baixo` mudam a faixa de lugar.
 - `Backspace` volta para a sua música.
+
+Dois botões acima dela salvam a fila como playlist e a esvaziam. `Shift+Tab` vai até eles.
 
 O menu Fila também tem a ordem aleatória (`Ctrl+H`), a repetição, continuar com músicas parecidas no fim, salvar
 a fila como playlist e esvaziá-la.
@@ -318,7 +341,7 @@ Liga, desliga e muda os atalhos.
 **O servidor não aparece.** Digite o endereço, com a porta, como `http://192.168.1.10:8095`. No macOS, confira se
 o Monsun está permitido em Ajustes do Sistema > Privacidade e Segurança > Rede Local.
 
-**Não há som.** Veja qual reprodutor você controla: o botão abaixo da lista diz. Se for este computador, confira a
+**Não há som.** Veja qual reprodutor você controla: a parte de baixo da janela diz. Se for este computador, confira a
 saída de som nas preferências. A barra de status diz o que o reprodutor dele está fazendo.
 
 **Este computador não está na lista de reprodutores.** Confira se "Usar este computador como reprodutor" está
@@ -340,7 +363,7 @@ programa pode ter a mesma tecla: escolha outra.
 | `Ctrl+1`, `Ctrl+2`, `Ctrl+3` | Música, fila, reprodutores |
 | `Ctrl+4` | Os controles do reprodutor |
 | `Alt+Home` | A tela inicial |
-| `F6` | Entre as listas e o que está tocando |
+| `F6`, `Shift+F6` | Próxima área, área anterior |
 | `Ctrl+F` | Pesquisar |
 | `Ctrl+Shift+F` | Filtrar |
 | `Ctrl+Shift+S` | Ordenar |

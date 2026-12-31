@@ -180,6 +180,24 @@ pub fn websocket_url(base: &Url, route: &str) -> String {
     }
 }
 
+/// The sizes the server gives pictures in, in pixels.
+const IMAGE_SIZES: [u32; 5] = [80, 160, 256, 512, 1024];
+
+/// Where the server at `base` has the picture `id`, at least `pixels` wide if it can be.
+pub fn image_url(base: &Url, id: &str, pixels: u32) -> Url {
+    let size = IMAGE_SIZES
+        .into_iter()
+        .find(|s| *s >= pixels)
+        .unwrap_or(IMAGE_SIZES[IMAGE_SIZES.len() - 1]);
+    let mut url = base.clone();
+    url.set_path(&format!(
+        "{}/imageproxy/{id}",
+        base.path().trim_end_matches('/')
+    ));
+    url.set_query(Some(&format!("size={size}&fmt=jpeg")));
+    url
+}
+
 /// Opens a connection. It isn't signed in yet: see [`sign_in`].
 pub async fn connect(base: &Url) -> Result<Connection, ApiError> {
     let url = websocket_url(base, "ws");

@@ -157,11 +157,11 @@ fn sign_in_browse_and_play() {
                 list(&Source::Inside(Box::new(item))).await;
             }
         }
-        for row in list(&Source::Discover).await.entries {
-            let Entry::Link { source, .. } = row else {
-                panic!("{row:?}")
-            };
-            list(&source).await;
+        let shelves = async |source| list(&source).await.shelves.unwrap_or_default();
+        for shelf in shelves(Source::Discover).await {
+            if let Some(Entry::Link { source, .. }) = shelf.entries.last() {
+                list(source).await;
+            }
         }
         let artist = Box::new(of_kind(MediaType::Artist).await.remove(0));
         for source in [
@@ -187,10 +187,10 @@ fn sign_in_browse_and_play() {
             kind: None,
         };
         assert!(
-            list(&search)
+            shelves(search)
                 .await
-                .entries
                 .iter()
+                .flat_map(|s| &s.entries)
                 .any(|e| e.item().is_some_and(|i| i.name == tracks[0].name))
         );
 

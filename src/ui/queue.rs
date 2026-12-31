@@ -3,13 +3,14 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use quiet_list::{QuietList, Select};
+use quiet_list::Select;
 use serde_json::{Value, json};
 use wxdragon::prelude::*;
 
 use super::App;
 use super::choosers::{crossfade, one_of};
 use super::commands as id;
+use super::list::{List, Look, Row};
 use crate::model::{Fade, FadeLength, Item, QueueItem};
 use crate::rows::Rows;
 
@@ -18,7 +19,9 @@ const SPEEDS: [f64; 11] = [0.5, 0.75, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 
 
 pub struct QueuePage {
     pub panel: Panel,
-    pub list: QuietList<String>,
+    save: Button,
+    clear: Button,
+    pub list: List,
     rows: Rc<RefCell<Rows>>,
     items: RefCell<Vec<QueueItem>>,
     /// The queue whose items are shown.
@@ -32,17 +35,22 @@ pub struct QueuePage {
 impl QueuePage {
     pub fn new(parent: &Panel, rows: Rc<RefCell<Rows>>) -> Self {
         let panel = Panel::builder(parent).build();
-        let label = StaticText::builder(&panel)
-            .with_label(tr!("Queue:"))
-            .build();
-        let list = QuietList::new(&panel, tr!("Queue"));
+        let button = |text: &str| Button::builder(&panel).with_label(text).build();
+        let save = button(tr!("Save the queue as a playlist"));
+        let clear = button(tr!("Clear the queue"));
+        let list = List::new(&panel, tr!("Queue"), true);
         let sizer = BoxSizer::builder(Orientation::Vertical).build();
         let gap = panel.from_dip_int(6);
-        sizer.add(&label, 0, SizerFlag::All, gap);
-        sizer.add(&list, 1, SizerFlag::Expand | SizerFlag::All, gap);
+        let row = BoxSizer::builder(Orientation::Horizontal).build();
+        row.add(&save, 0, SizerFlag::Right, gap);
+        row.add(&clear, 0, SizerFlag::Right, gap);
+        sizer.add_sizer(&row, 0, SizerFlag::All, gap);
+        sizer.add(&list.panel, 1, SizerFlag::Expand, 0);
         panel.set_sizer(sizer, true);
         Self {
             panel,
+            save,
+            clear,
             list,
             rows,
             items: RefCell::default(),
@@ -53,6 +61,15 @@ impl QueuePage {
     }
 
     pub fn bind(app: &Rc<App>) {
+        let page = &app.queue;
+        for (button, command) in [(&page.save, id::QUEUE_SAVE), (&page.clear, id::QUEUE_CLEAR)] {
+            let weak = Rc::downgrade(app);
+            button.on_click(move |_| {
+                if let Some(app) = weak.upgrade() {
+                    app.command(command);
+                }
+            });
+        }
         let list = &app.queue.list;
         let weak = Rc::downgrade(app);
         list.on_key_down(move |event| {
@@ -128,18 +145,30 @@ impl QueuePage {
     fn show_rows(&self, current: Option<&str>, select: Select<String>) {
         let items = self.items.borrow();
         let wording = self.rows.borrow();
+        let media = items.iter().filter_map(|i| i.media.as_ref());
+        let columns = wording.columns(media, false);
         let rows = items.iter().map(|item| {
-            let label = wording.queue_item(item);
-            let label = if Some(item.id.as_str()) == current {
-                tr!("Now playing: {label}", label)
-            } else {
-                label
+            let playing = |label| {
+                if Some(item.id.as_str()) == current {
+                    tr!("Now playing: {label}", label)
+                } else {
+                    label
+                }
             };
-            (item.id.clone(), label)
+            let mut cells = wording.queue_cells(item, &columns);
+            cells[0] = playing(std::mem::take(&mut cells[0]));
+            Row {
+                key: item.id.clone(),
+                label: playing(wording.queue_item(item)),
+                cells,
+                image: None,
+            }
         });
         let rows = rows.collect();
+        let headings = std::iter::once(tr!("Title")).chain(columns.iter().map(|c| c.heading()));
+        let look = Look::Table(headings.map(str::to_owned).collect());
         drop((items, wording));
-        self.list.update_labelled(rows, select);
+        self.list.update(look, rows, select);
         *self.current.borrow_mut() = current.map(str::to_owned);
     }
 }
@@ -239,7 +268,12 @@ impl App {
         }
     }
 
-    fn queue_command(self: &Rc<Self>, command: &'static str, more: Value, failed: &'static str) {
+    pub fn queue_command(
+        self: &Rc<Self>,
+        command: &'static str,
+        more: Value,
+        failed: &'static str,
+    ) {
         let Some(queue) = self.queue_id() else {
             return self.report(tr!("The selected player has no queue"));
         };
@@ -452,7 +486,7 @@ impl App {
         );
     }
 
-    fn with_queue<T>(&self, read: impl FnOnce(&crate::model::Queue) -> T) -> Option<T> {
+    pub fn with_queue<T>(&self, read: impl FnOnce(&crate::model::Queue) -> T) -> Option<T> {
         let queue = self.queue_id()?;
         self.live.borrow().queues.get(&queue).map(read)
     }

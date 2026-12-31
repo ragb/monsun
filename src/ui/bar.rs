@@ -55,6 +55,79 @@ impl NowPlaying {
     }
 }
 
+fn slider(
+    parent: &impl WxWidget,
+    name: &str,
+    max: f64,
+    step: f64,
+    page: f64,
+    unit: &str,
+) -> ExactSlider {
+    ExactSlider::builder(parent)
+        .with_name(name)
+        .with_range(0.0, max)
+        .with_resolution(1.0)
+        .with_step(step)
+        .with_page_step(page)
+        .with_precision(0)
+        .with_unit(unit)
+        .with_value_label(true)
+        .build()
+        .expect("the ranges are valid")
+}
+
+pub fn position_slider(parent: &impl WxWidget) -> ExactSlider {
+    slider(parent, tr!("Position"), 1.0, 5.0, 30.0, tr!("sec"))
+}
+
+pub fn volume_slider(parent: &impl WxWidget) -> ExactSlider {
+    slider(parent, tr!("Volume"), 100.0, 2.0, 10.0, "%")
+}
+
+/// Moves the volume slider to what the server says, unless the user is moving it.
+pub fn show_volume(slider: &ExactSlider, moved: &Cell<Option<Instant>>, volume: Option<u8>) {
+    let held = moved.get().is_some_and(|at| at.elapsed() < HOLD);
+    if let Some(volume) = volume
+        && !held
+        && !slider.is_editing()
+        && slider.value() != f64::from(volume)
+    {
+        let _ = slider.set_value(f64::from(volume));
+    }
+}
+
+/// Makes the sliders move the selected player.
+pub fn bind_sliders(
+    app: &Rc<App>,
+    position: &ExactSlider,
+    volume: &ExactSlider,
+    moved: &Rc<Cell<Option<Instant>>>,
+) {
+    let weak = Rc::downgrade(app);
+    let moved = Rc::clone(moved);
+    volume.on_value_changed(move |value| {
+        moved.set(Some(Instant::now()));
+        with(&weak, |app| {
+            app.once_settled(move |app| {
+                if let Some(player) = app.selected() {
+                    app.set_volume(&player, value as u8);
+                }
+            });
+        });
+    });
+    let weak = Rc::downgrade(app);
+    position.on_value_changed(move |value| {
+        with(&weak, |app| {
+            app.once_settled(move |app| {
+                if let Some(player) = app.selected() {
+                    let args = json!({ "player_id": player.id, "position": value as i64 });
+                    app.send("players/cmd/seek", args, tr!("Cannot move in the track"));
+                }
+            });
+        });
+    });
+}
+
 /// The controls in the player window, while it's open.
 pub struct Bar {
     player: Choice,
@@ -73,7 +146,7 @@ pub struct Bar {
     /// The players in the choice: IDs and names.
     rows: RefCell<Vec<(String, String)>>,
     length: Cell<f64>,
-    volume_moved: Cell<Option<Instant>>,
+    volume_moved: Rc<Cell<Option<Instant>>>,
 }
 
 impl Bar {
@@ -119,21 +192,8 @@ impl Bar {
         let next = button(tr!("Ne&xt"));
         let stop = button(tr!("&Stop"));
         let favorite = button(tr!("Add to &favorites"));
-        let slider = |name: &str, max: f64, step: f64, page: f64, unit: &str| {
-            ExactSlider::builder(dialog)
-                .with_name(name)
-                .with_range(0.0, max)
-                .with_resolution(1.0)
-                .with_step(step)
-                .with_page_step(page)
-                .with_precision(0)
-                .with_unit(unit)
-                .with_value_label(true)
-                .build()
-                .expect("the ranges are valid")
-        };
-        let position = slider(tr!("Position"), 1.0, 5.0, 30.0, tr!("sec"));
-        let volume = slider(tr!("Volume"), 100.0, 2.0, 10.0, "%");
+        let position = position_slider(dialog);
+        let volume = volume_slider(dialog);
         let options = row();
         let check = |text: &str| {
             let check = CheckBox::builder(dialog).with_label(text).build();
@@ -183,7 +243,7 @@ impl Bar {
             crossfade,
             rows: RefCell::default(),
             length: Cell::new(1.0),
-            volume_moved: Cell::new(None),
+            volume_moved: Rc::default(),
         };
         (bar, sizer)
     }
@@ -233,31 +293,7 @@ impl Bar {
                 app.set_repeat(Repeat::ALL.get(i).copied().unwrap_or_default());
             });
         });
-        let weak = Rc::downgrade(app);
-        let this = Rc::downgrade(bar);
-        bar.volume.on_value_changed(move |value| {
-            if let Some(bar) = this.upgrade() {
-                bar.volume_moved.set(Some(Instant::now()));
-            }
-            with(&weak, |app| {
-                app.once_settled(move |app| {
-                    if let Some(player) = app.selected() {
-                        app.set_volume(&player, value as u8);
-                    }
-                });
-            });
-        });
-        let weak = Rc::downgrade(app);
-        bar.position.on_value_changed(move |value| {
-            with(&weak, |app| {
-                app.once_settled(move |app| {
-                    if let Some(player) = app.selected() {
-                        let args = json!({ "player_id": player.id, "position": value as i64 });
-                        app.send("players/cmd/seek", args, tr!("Cannot move in the track"));
-                    }
-                });
-            });
-        });
+        bind_sliders(app, &bar.position, &bar.volume, &bar.volume_moved);
     }
 }
 
@@ -350,7 +386,7 @@ impl App {
     /// Brings the button up to date with what's playing.
     pub fn refresh_now(&self) {
         let Some(player) = self.selected() else {
-            return self.now.show(self.now_playing_text(), "");
+            return self.player_bar.now.show(self.now_playing_text(), "");
         };
         let live = self.live.borrow();
         let leader = live.leader(&player);
@@ -371,7 +407,7 @@ impl App {
             None => String::new(),
         };
         drop(live);
-        self.now.show(text, &volume);
+        self.player_bar.now.show(text, &volume);
     }
 
     /// Brings the controls up to date. Only what changed is touched, since screen readers
@@ -420,17 +456,10 @@ impl App {
         if bar.mute.get_value() != muted {
             bar.mute.set_value(muted);
         }
-        let held = bar.volume_moved.get().is_some_and(|at| at.elapsed() < HOLD);
         let volume = selected
             .as_ref()
             .and_then(crate::model::Player::shown_volume);
-        if let Some(volume) = volume
-            && !held
-            && !bar.volume.is_editing()
-            && bar.volume.value() != f64::from(volume)
-        {
-            let _ = bar.volume.set_value(f64::from(volume));
-        }
+        show_volume(&bar.volume, &bar.volume_moved, volume);
 
         let queue = selected.as_ref().and_then(|p| live.queue_of(p));
         let (shuffle, repeat) = queue.map_or((false, Repeat::Off), |q| (q.shuffle, q.repeat));
@@ -495,23 +524,27 @@ impl App {
     /// Moves the position slider along. Left alone while the user is on it, or a screen
     /// reader would read every second out.
     pub fn refresh_position(&self) {
-        let Some(bar) = self.bar.borrow().clone() else {
-            return;
-        };
-        if platform::has_focus_within(bar.position.get_handle()) || bar.position.is_editing() {
+        let bar = self.bar.borrow().clone();
+        if let Some(bar) = bar {
+            self.show_position(&bar.position, &bar.length);
+        }
+    }
+
+    pub fn show_position(&self, slider: &ExactSlider, shown_length: &Cell<f64>) {
+        if platform::has_focus_within(slider.get_handle()) || slider.is_editing() {
             return;
         }
         let (position, length) = self.position().unwrap_or((0.0, None));
         let length = length.unwrap_or(1.0).max(1.0).round();
-        if bar.length.get() != length {
+        if shown_length.get() != length {
             // Down first, so the value always fits.
-            let _ = bar.position.set_value(0.0);
-            let _ = bar.position.set_range(0.0, length);
-            bar.length.set(length);
+            let _ = slider.set_value(0.0);
+            let _ = slider.set_range(0.0, length);
+            shown_length.set(length);
         }
         let position = position.min(length).round();
-        if bar.position.value() != position {
-            let _ = bar.position.set_value(position);
+        if slider.value() != position {
+            let _ = slider.set_value(position);
         }
     }
 

@@ -13,8 +13,12 @@ wx_utils::seq_ids!(6100 =>
     PAGE_MUSIC, PAGE_QUEUE, PAGE_PLAYERS, NEXT_PANE,
     OPEN_LOGS, _ABOUT, HOME, PLAYER_WINDOW, SORT,
     FILTER, MOVE_UP, MOVE_DOWN, RENAME, MARK_PLAYED, HIDE_PLAYED, SPEED, JOIN, BRING, FAVORITE_PLAYING,
-    CROSSFADE, CROSSFADE_SETTINGS,
+    CROSSFADE, CROSSFADE_SETTINGS, PREVIOUS_PANE, RECONNECT,
 );
+
+/// The first of the players in the player bar's menu, and how many it has at most.
+pub const PLAYER_FIRST: Id = 6600;
+pub const PLAYERS_LISTED: usize = 50;
 
 // wxWidgets' own IDs for these, by which it puts them in the app menu on macOS, where they
 // belong; elsewhere they are like any other.
@@ -322,7 +326,12 @@ pub fn menu_bar() -> MenuBar {
         .append_item(
             NEXT_PANE,
             &menu!("Move to the next &area\tF6"),
-            tr!("The list, and what's playing"),
+            tr!("The toolbar, the sidebar, the page and the player"),
+        )
+        .append_item(
+            PREVIOUS_PANE,
+            &menu!("Move to the pre&vious area\tShift+F6"),
+            "",
         )
         .build();
     let help = Menu::builder()

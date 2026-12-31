@@ -2,31 +2,27 @@
 
 use std::rc::Rc;
 
-use quiet_list::{QuietList, Select};
+use quiet_list::Select;
 use serde_json::{Value, json};
 use wxdragon::prelude::*;
 
 use super::App;
 use super::choosers::{Tick, one_of, some_of};
 use super::commands as id;
+use super::list::{List, Look, Row};
 use crate::model::Player;
 
 pub struct PlayersPage {
     pub panel: Panel,
-    pub list: QuietList<String>,
+    pub list: List,
 }
 
 impl PlayersPage {
     pub fn new(parent: &Panel) -> Self {
         let panel = Panel::builder(parent).build();
-        let label = StaticText::builder(&panel)
-            .with_label(tr!("Players:"))
-            .build();
-        let list = QuietList::new(&panel, tr!("Players"));
+        let list = List::new(&panel, tr!("Players"), true);
         let sizer = BoxSizer::builder(Orientation::Vertical).build();
-        let gap = panel.from_dip_int(6);
-        sizer.add(&label, 0, SizerFlag::All, gap);
-        sizer.add(&list, 1, SizerFlag::Expand | SizerFlag::All, gap);
+        sizer.add(&list.panel, 1, SizerFlag::Expand, 0);
         panel.set_sizer(sizer, true);
         Self { panel, list }
     }
@@ -195,15 +191,23 @@ impl App {
         let rows = live.shown(here.as_deref());
         let rows = rows
             .into_iter()
-            .map(|p| {
-                (
-                    p.id.clone(),
-                    live.describe(p, here.as_deref(), selected.as_deref()),
-                )
+            .map(|p| Row {
+                key: p.id.clone(),
+                label: live.describe(p, here.as_deref(), selected.as_deref()),
+                cells: live.cells(p, here.as_deref(), selected.as_deref()),
+                image: None,
             })
             .collect();
         drop(live);
-        self.players.list.update_labelled(rows, Select::Keep);
+        let headings = [
+            tr!("Player"),
+            tr!("State"),
+            tr!("Now playing"),
+            tr!("Volume"),
+            tr!("Group"),
+        ];
+        let look = Look::Table(headings.map(str::to_owned).into());
+        self.players.list.update(look, rows, Select::Keep);
     }
 
     /// Sets the volume a user means: a group's all together, when `player` leads one.

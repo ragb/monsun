@@ -72,11 +72,22 @@ impl Source {
         }
     }
 
+    /// The artist, album, playlist or podcast it's about, which has a page.
+    pub fn about(&self) -> Option<&Item> {
+        match self {
+            Self::Inside(item) => (!matches!(item.kind, MediaType::Genre)).then_some(item),
+            Self::ArtistTracks(item) | Self::TopTracks(item) | Self::SimilarArtists(item) => {
+                Some(item)
+            }
+            _ => None,
+        }
+    }
+
     /// Whether the server can leave out the rows without some text.
     pub fn filters(&self) -> bool {
         match self {
             Self::Library { .. } | Self::ArtistTracks(_) | Self::Browse(_) => true,
-            Self::Inside(item) => item.kind != MediaType::Genre,
+            Self::Inside(item) => !matches!(item.kind, MediaType::Genre | MediaType::Album),
             _ => false,
         }
     }
@@ -156,14 +167,30 @@ pub struct Listing {
     pub entries: Vec<Entry>,
     /// Where the next page starts, if there may be one.
     pub next: Option<usize>,
+    /// The entries in groups instead, for what has several kinds of them.
+    pub shelves: Option<Vec<Shelf>>,
 }
 
 impl Listing {
     pub fn whole(entries: Vec<Entry>) -> Self {
         Self {
             entries,
-            next: None,
+            ..Self::default()
         }
+    }
+
+    fn shelves(shelves: impl IntoIterator<Item = Option<Shelf>>) -> Self {
+        Self {
+            shelves: Some(shelves.into_iter().flatten().collect()),
+            ..Self::default()
+        }
+    }
+
+    /// How many items it has.
+    pub fn count(&self) -> usize {
+        let shelves = self.shelves.iter().flatten();
+        let items = |s: &Shelf| s.entries.iter().filter(|e| e.item().is_some()).count();
+        self.entries.len() + shelves.map(items).sum::<usize>()
     }
 
     /// A page the server cut at `limit` rows, which may have more after it.
@@ -176,6 +203,7 @@ impl Listing {
         Self {
             entries: items.map(Entry::Item).collect(),
             next: (received >= limit).then_some(offset + received),
+            shelves: None,
         }
     }
 }
@@ -212,93 +240,76 @@ fn link(title: &str, source: Source) -> Entry {
     }
 }
 
-/// A row of the start screen.
+/// Items under a heading, on the start screen.
 #[derive(Debug, Clone, PartialEq)]
-pub struct HomeRow {
-    pub entry: Entry,
-    /// The recommendations it's one of.
-    pub from: Option<String>,
+pub struct Shelf {
+    pub title: String,
+    /// Some of them, and last the way to all of them.
+    pub entries: Vec<Entry>,
 }
 
-impl From<Entry> for HomeRow {
-    fn from(entry: Entry) -> Self {
-        Self { entry, from: None }
-    }
-}
-
-/// The ways into the library, on the start screen.
-pub fn home() -> Vec<HomeRow> {
+/// The ways into the library.
+pub fn library() -> Vec<(&'static str, Source)> {
     let library = |title, kind| {
-        link(
-            title,
-            Source::Library {
-                kind,
-                favorites: false,
-            },
-        )
+        let favorites = false;
+        (title, Source::Library { kind, favorites })
     };
-    let ways = [
+    vec![
         library(tr!("Artists"), MediaType::Artist),
         library(tr!("Albums"), MediaType::Album),
         library(tr!("Tracks"), MediaType::Track),
-        library(tr!("Playlists"), MediaType::Playlist),
         library(tr!("Radio stations"), MediaType::Radio),
         library(tr!("Podcasts"), MediaType::Podcast),
         library(tr!("Audiobooks"), MediaType::Audiobook),
         library(tr!("Genres"), MediaType::Genre),
-        link(tr!("Favorites"), Source::Favorites),
-        link(tr!("Browse music providers"), Source::Browse(None)),
-    ];
-    ways.map(HomeRow::from).into()
+        (tr!("Favorites"), Source::Favorites),
+    ]
 }
 
-/// How many rows the start screen's lists have, but for the way to the rest.
-const HOME_ROWS: usize = 10;
-/// How many of them can be unfinished podcasts and audiobooks.
-const HOME_UNFINISHED: usize = 4;
-/// How many each group of recommendations gives.
-const HOME_EACH: usize = 2;
-/// The groups the start screen shows elsewhere.
+/// How many items each of the start screen's shelves has.
+const SHELF: usize = 12;
+/// How many groups of recommendations the start screen has.
+const SHELVES: usize = 10;
+/// The groups the start screen shows by itself.
 const HOME_ELSEWHERE: [&str; 2] = ["in_progress", "recently_played"];
 
-/// What the user can go on listening to: the unfinished first, then what was played last.
-pub async fn going_on(client: &Client) -> Result<Vec<HomeRow>, ApiError> {
-    let (unfinished, played) = futures_util::try_join!(
-        client.call("music/in_progress_items", json!({ "limit": HOME_ROWS })),
-        client.call(
-            "music/recently_played_items",
-            json!({ "limit": HOME_ROWS + HOME_UNFINISHED })
-        ),
-    )?;
-    Ok(go_on_with(
-        Item::parse_list(&unfinished),
-        Item::parse_list(&played),
-    ))
-}
-
-fn go_on_with(unfinished: Vec<Item>, played: Vec<Item>) -> Vec<HomeRow> {
-    let (some_unfinished, some_played) = (!unfinished.is_empty(), !played.is_empty());
-    let mut items: Vec<Item> = unfinished.into_iter().take(HOME_UNFINISHED).collect();
-    for item in played {
-        if items.len() < HOME_ROWS && items.iter().all(|i| i.uri != item.uri) {
-            items.push(item);
-        }
+/// `entries` cut to a shelf, or `None` if there are none.
+fn shelf(title: String, mut entries: Vec<Entry>, all: Source) -> Option<Shelf> {
+    if entries.is_empty() {
+        return None;
     }
-    let mut rows: Vec<HomeRow> = items.into_iter().map(|i| Entry::Item(i).into()).collect();
-    rows.extend(
-        some_played.then(|| link(tr!("All recently played"), Source::RecentlyPlayed).into()),
-    );
-    rows.extend(some_unfinished.then(|| link(tr!("All in progress"), Source::InProgress).into()));
-    rows
+    if entries.len() >= SHELF {
+        entries.truncate(SHELF);
+        entries.push(link(&title, all));
+    }
+    Some(Shelf { title, entries })
 }
 
-/// The way to every group, there even when none could be read.
-pub fn all_recommendations() -> HomeRow {
-    link(tr!("All recommendations"), Source::Discover).into()
+/// What the user can go on listening to: the unfinished first, then what was played last.
+pub async fn going_on(client: &Client) -> Result<Vec<Shelf>, ApiError> {
+    let args = json!({ "limit": SHELF });
+    let (unfinished, played) = futures_util::try_join!(
+        client.call("music/in_progress_items", args.clone()),
+        client.call("music/recently_played_items", args),
+    )?;
+    let shelves = [
+        shelf(
+            tr!("Continue listening").into(),
+            items(&unfinished),
+            Source::InProgress,
+        ),
+        shelf(
+            tr!("Recently played").into(),
+            items(&played),
+            Source::RecentlyPlayed,
+        ),
+    ];
+    Ok(shelves.into_iter().flatten().collect())
 }
 
-/// A few of each group of recommendations, those the server puts forward first.
-pub async fn discover(client: &Client) -> Result<Vec<HomeRow>, ApiError> {
+/// The groups of recommendations, those the server puts forward first. All of them, or only as
+/// many as the start screen has, which has some of its own.
+pub async fn discover(client: &Client, all: bool) -> Result<Vec<Shelf>, ApiError> {
     let groups = client.call("music/recommendations", json!({})).await?;
     let forward =
         |row: &&Value| row.get("enabled_by_default").and_then(Value::as_bool) == Some(true);
@@ -309,33 +320,45 @@ pub async fn discover(client: &Client) -> Result<Vec<HomeRow>, ApiError> {
     let groups = parse_rows(&json!(groups), true)
         .into_iter()
         .filter_map(|entry| match entry {
-            Entry::Link { title, source } if !elsewhere(&source) => Some((title, source)),
+            Entry::Link { title, source } if all || !elsewhere(&source) => Some((title, source)),
             _ => None,
         });
-    // Some may be empty, so more than will fit.
-    let read = groups.take(HOME_ROWS).map(|(title, source)| async move {
-        let listing = list(client, &source, &Query::sorted(Order::Own), 0, HOME_EACH).await;
+    let most = if all { usize::MAX } else { SHELVES };
+    let read = groups.take(most).map(|(title, source)| async move {
+        let query = Query::sorted(Order::Own);
+        let listing = Box::pin(list(client, &source, &query, 0, SHELF)).await;
         // One that can't be read leaves the others.
-        (title, listing.unwrap_or_default())
+        shelf(title, listing.unwrap_or_default().entries, source)
     });
-    let mut rows: Vec<HomeRow> = Vec::new();
-    for (title, listing) in futures_util::future::join_all(read).await {
-        let new: Vec<_> = listing
-            .entries
-            .into_iter()
-            .filter(|e| rows.iter().all(|r| r.entry != *e))
-            .take(HOME_EACH)
-            .collect();
-        rows.extend(new.into_iter().map(|entry| HomeRow {
-            entry,
-            from: Some(title.clone()),
-        }));
-        if rows.len() >= HOME_ROWS {
-            break;
-        }
-    }
-    rows.push(all_recommendations());
-    Ok(rows)
+    Ok(futures_util::future::join_all(read)
+        .await
+        .into_iter()
+        .flatten()
+        .collect())
+}
+
+/// The playlists in the library, by name.
+pub async fn playlists(client: &Client) -> Result<Vec<Item>, ApiError> {
+    let source = Source::Library {
+        kind: MediaType::Playlist,
+        favorites: false,
+    };
+    let listing = list(client, &source, &Query::sorted(Order::Name), 0, PAGE).await?;
+    Ok(listing
+        .entries
+        .iter()
+        .filter_map(|e| e.item().cloned())
+        .collect())
+}
+
+/// An item with all the server knows of it. What names it elsewhere may have only the name.
+pub async fn whole(client: &Client, item: &Item) -> Result<Item, ApiError> {
+    let Some(name) = collection(item.kind) else {
+        return Ok(item.clone());
+    };
+    let args = json!({ "item_id": item.item_id, "provider_instance_id_or_domain": item.provider });
+    let answer = client.call(&format!("music/{name}/get"), args).await?;
+    Ok(Item::parse(&answer).unwrap_or_else(|| item.clone()))
 }
 
 fn items(value: &Value) -> Vec<Entry> {
@@ -405,10 +428,10 @@ pub async fn list(
     query.ask(source, &mut sorted);
     Ok(match source {
         Source::Home => Listing::default(),
-        Source::Discover => {
-            let rows = client.call("music/recommendations", json!({})).await?;
-            Listing::whole(parse_rows(&rows, true))
-        }
+        Source::Discover => Listing {
+            shelves: Some(discover(client, true).await?),
+            ..Listing::default()
+        },
         Source::Row { provider, item_id } => {
             let args = json!({ "provider": provider, "item_id": item_id });
             Listing::whole(items(
@@ -431,20 +454,20 @@ pub async fn list(
                 limit,
             )
         }
-        Source::Favorites => Listing::whole(
-            FAVORITE_KINDS
-                .iter()
-                .map(|(kind, title)| {
-                    link(
-                        title.text(),
-                        Source::Library {
-                            kind: *kind,
-                            favorites: true,
-                        },
-                    )
-                })
-                .collect(),
-        ),
+        Source::Favorites => {
+            let read = FAVORITE_KINDS.iter().map(|(kind, title)| async move {
+                let source = Source::Library {
+                    kind: *kind,
+                    favorites: true,
+                };
+                let orders = source.orders();
+                let liked = orders.iter().find(|order| **order == Order::Liked);
+                let query = Query::sorted(*liked.unwrap_or(&orders[0]));
+                let listing = Box::pin(list(client, &source, &query, 0, SHELF)).await?;
+                Ok::<_, ApiError>(shelf(title.text().into(), listing.entries, source))
+            });
+            Listing::shelves(futures_util::future::try_join_all(read).await?)
+        }
         Source::RecentlyPlayed => Listing::whole(items(
             &client
                 .call("music/recently_played_items", json!({ "limit": 100 }))
@@ -466,23 +489,14 @@ pub async fn list(
             if let Some(kind) = kind {
                 args["media_types"] = json!([kind.id()]);
             }
-            Listing::whole(parse_search(&client.call("music/search", args).await?))
+            found(&client.call("music/search", args).await?, text, *kind)
         }
         Source::Inside(item) => match item.kind {
             MediaType::Artist => {
                 let albums = client
                     .call("music/artists/artist_albums", of(item, sorted))
                     .await?;
-                let mut listing = Listing::page(&albums, offset, limit);
-                if offset == 0 && query.filter.is_empty() {
-                    let links = [
-                        link(tr!("Top tracks"), Source::TopTracks(item.clone())),
-                        link(tr!("All tracks"), Source::ArtistTracks(item.clone())),
-                        link(tr!("Similar artists"), Source::SimilarArtists(item.clone())),
-                    ];
-                    listing.entries.splice(0..0, links);
-                }
-                listing
+                Listing::page(&albums, offset, limit)
             }
             MediaType::Album => Listing::page(
                 &client
@@ -505,12 +519,21 @@ pub async fn list(
                 offset,
                 limit,
             ),
-            MediaType::Genre => Listing::whole(parse_rows(
-                &client
-                    .call("music/genres/overview", of(item, json!({})))
-                    .await?,
-                false,
-            )),
+            MediaType::Genre => {
+                let args = of(item, json!({}));
+                let rows = client.call("music/genres/overview", args).await?;
+                let rows = parse_rows(&rows, false).into_iter();
+                Listing::shelves(rows.map(|row| match row {
+                    Entry::Link { title, source } => match &source {
+                        Source::Given(items) => {
+                            let entries = items.iter().cloned().map(Entry::Item).collect();
+                            shelf(title, entries, source)
+                        }
+                        _ => None,
+                    },
+                    Entry::Item(_) => None,
+                }))
+            }
             _ => Listing::default(),
         },
         Source::ArtistTracks(item) => Listing::page(
@@ -569,22 +592,31 @@ fn parse_rows(value: &Value, readable: bool) -> Vec<Entry> {
     .collect()
 }
 
-/// Search results in one list, the likeliest kinds first.
-fn parse_search(value: &Value) -> Vec<Entry> {
-    [
-        "artists",
-        "albums",
-        "tracks",
-        "playlists",
-        "radio",
-        "podcasts",
-        "audiobooks",
-        "genres",
-    ]
-    .iter()
-    .filter_map(|group| value.get(group))
-    .flat_map(items)
-    .collect()
+/// What the server calls each kind of thing it found, the likeliest first.
+const SEARCH_GROUPS: [(&str, MediaType, Marked); 8] = [
+    ("artists", MediaType::Artist, mark!("Artists")),
+    ("albums", MediaType::Album, mark!("Albums")),
+    ("tracks", MediaType::Track, mark!("Tracks")),
+    ("playlists", MediaType::Playlist, mark!("Playlists")),
+    ("radio", MediaType::Radio, mark!("Radio stations")),
+    ("podcasts", MediaType::Podcast, mark!("Podcasts")),
+    ("audiobooks", MediaType::Audiobook, mark!("Audiobooks")),
+    ("genres", MediaType::Genre, mark!("Genres")),
+];
+
+/// What a search found: groups, or the one group asked for.
+fn found(value: &Value, text: &str, kind: Option<MediaType>) -> Listing {
+    let groups = SEARCH_GROUPS.iter().map(|(group, kind, title)| {
+        let items = value.get(group).map(items).unwrap_or_default();
+        (items, *kind, title)
+    });
+    if kind.is_some() {
+        return Listing::whole(groups.flat_map(|(items, ..)| items).collect());
+    }
+    Listing::shelves(groups.map(|(items, kind, title)| {
+        let (text, kind) = (text.to_owned(), Some(kind));
+        shelf(title.text().into(), items, Source::Search { text, kind })
+    }))
 }
 
 #[cfg(test)]
@@ -622,39 +654,45 @@ mod tests {
     }
 
     #[test]
-    fn the_unfinished_come_before_what_was_played() {
-        let named = |prefix: &str, n: usize| -> Vec<Item> {
-            let items: Vec<_> = (0..n)
-                .map(|i| json!({ "name": format!("{prefix}{i}"), "uri": format!("{prefix}{i}") }))
-                .collect();
-            Item::parse_list(&json!(items))
+    fn a_full_shelf_ends_with_the_way_to_the_rest() {
+        let some = |n: usize| -> Vec<Entry> {
+            let all: Vec<_> = (0..n).map(|i| json!({ "name": format!("n{i}") })).collect();
+            items(&json!(all))
         };
-        let titles = |rows: Vec<HomeRow>| {
-            rows.iter()
-                .map(|r| r.entry.label(&Rows::default(), false))
-                .collect::<Vec<_>>()
-        };
-        assert!(go_on_with(Vec::new(), Vec::new()).is_empty());
-        let rows = titles(go_on_with(named("u", 6), named("p", 14)));
-        assert_eq!(rows.len(), HOME_ROWS + 2);
-        assert_eq!(
-            (&*rows[3], &*rows[4], &*rows[10], &*rows[11]),
-            ("u3", "p0", "All recently played", "All in progress")
-        );
-        assert_eq!(
-            titles(go_on_with(named("a", 1), named("a", 2))),
-            ["a0", "a1", "All recently played", "All in progress"],
-            "no item twice"
-        );
+        let shelf = |n| shelf("Mixes".into(), some(n), Source::RecentlyPlayed);
+        assert_eq!(shelf(0), None);
+        assert_eq!(shelf(3).unwrap().entries.len(), 3);
+        let full = shelf(SHELF + 5).unwrap().entries;
+        assert_eq!(full.len(), SHELF + 1);
+        assert!(matches!(&full[SHELF], Entry::Link { title, .. } if title == "Mixes"));
     }
 
     #[test]
-    fn search_groups_become_one_list() {
-        let found = json!({"tracks": [{"name": "T", "media_type": "track"}], "artists": [{"name": "A", "media_type": "artist"}], "radio": null});
-        let labels: Vec<_> = parse_search(&found)
-            .iter()
-            .map(|e| e.label(&Rows::default(), true))
-            .collect();
-        assert_eq!(labels, ["A, artist", "T, track"]);
+    fn a_track_without_a_picture_has_its_albums() {
+        let cover = json!({ "images": [{ "type": "fanart", "proxy_id": "f" }, { "type": "thumb", "proxy_id": "c" }] });
+        let album = json!({ "name": "A", "metadata": cover });
+        let of = |v: Value| Item::parse(&v).unwrap().image;
+        assert_eq!(of(album.clone()).as_deref(), Some("c"));
+        assert_eq!(
+            of(json!({ "name": "T", "album": album })).as_deref(),
+            Some("c")
+        );
+        assert_eq!(
+            of(json!({ "name": "T", "image": { "proxy_id": "i" } })).as_deref(),
+            Some("i")
+        );
+        assert_eq!(of(json!({ "name": "T" })), None);
+    }
+
+    #[test]
+    fn a_search_gives_groups_unless_one_was_asked_for() {
+        let answer = json!({"tracks": [{"name": "T", "media_type": "track"}], "artists": [{"name": "A", "media_type": "artist"}], "radio": null});
+        let all = found(&answer, "x", None);
+        assert_eq!((all.count(), all.entries.len()), (2, 0));
+        let titles: Vec<_> = all.shelves.iter().flatten().map(|s| &s.title).collect();
+        assert_eq!(titles, ["Artists", "Tracks"]);
+        let tracks = json!({"tracks": [{"name": "T", "media_type": "track"}]});
+        let tracks = found(&tracks, "x", Some(MediaType::Track));
+        assert_eq!((tracks.entries.len(), tracks.shelves), (1, None));
     }
 }

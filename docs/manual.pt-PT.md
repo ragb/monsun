@@ -109,7 +109,7 @@ que ouviu por último e recomendações do servidor e dos serviços de música.
 
 Os artistas, álbuns, playlists, estações de rádio, podcasts e audiolivros aparecem como capas. As faixas, os
 episódios, a fila e os leitores são tabelas, com uma coluna para cada detalhe. As setas andam por umas e por outras, e
-escrever o início de um nome vai até ele. No macOS são listas com uma linha para cada item.
+escrever o início de um nome vai até ele.
 
 Os favoritos, as recomendações, a pesquisa de tudo e os géneros são como o ecrã inicial, com uma fila para cada tipo.
 

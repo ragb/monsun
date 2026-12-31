@@ -104,7 +104,7 @@ finished, what you played last, and recommendations from your server and music s
 
 Artists, albums, playlists, radio stations, podcasts and audiobooks are covers. Tracks, episodes, the queue and the
 players are tables, with a column for each detail. The arrows move through both, and typing the start of a name goes
-to it. On macOS they are lists with one line for each item.
+to it.
 
 Favorites, recommendations, a search of everything and genres look like the start screen, with a row for each kind.
 

@@ -1,10 +1,12 @@
 //! The search field and the places music is in, beside whatever is open.
 
 use std::cell::{Cell, RefCell};
+use std::ffi::c_void;
 use std::rc::Rc;
 use std::time::Duration;
 
 use wx_utils::tasks::{sleep, spawn_for};
+use wxdragon::DataViewTreeCtrlStyle;
 use wxdragon::prelude::*;
 
 use super::group::tab;
@@ -12,26 +14,41 @@ use super::music::SEARCH_KINDS;
 use super::{App, MUSIC};
 use crate::library::{self, Source};
 use crate::model::{Item, MediaType};
+use crate::platform;
 
 /// How long the user rests on a place before it opens, so that going past the others is free.
 const SETTLE: Duration = Duration::from_millis(250);
+
+/// The tree: wxWidgets' own, or its data view where that's the system's.
+#[derive(Clone, Copy)]
+enum Tree {
+    Plain(TreeCtrl),
+    Data(DataViewTreeCtrl),
+}
+
+/// An item of the tree. A data view's is known by its ID, as its items can't be copied.
+#[derive(Clone)]
+enum Node {
+    Plain(TreeItemId),
+    Data(usize),
+}
 
 /// Somewhere the tree leads to.
 #[derive(Clone)]
 struct Place {
     title: String,
     source: Source,
-    node: TreeItemId,
+    node: Node,
 }
 
 pub struct Sidebar {
     pub panel: Panel,
     pub search: TextCtrl,
     pub kind: Choice,
-    tree: TreeCtrl,
+    tree: Tree,
     places: RefCell<Vec<Place>>,
     /// Where the playlists go.
-    playlists: TreeItemId,
+    playlists: Node,
     shown: RefCell<Vec<(String, String)>>,
     /// While the app moves the selection rather than the user.
     quiet: Cell<bool>,
@@ -44,6 +61,164 @@ fn same(a: &Source, b: &Source) -> bool {
     match (a, b) {
         (Source::Inside(a), Source::Inside(b)) => a.uri == b.uri,
         _ => a == b,
+    }
+}
+
+impl Tree {
+    fn new(parent: &Panel) -> Self {
+        if !platform::DATA_VIEWS {
+            let style = TreeCtrlStyle::HasButtons
+                | TreeCtrlStyle::LinesAtRoot
+                | TreeCtrlStyle::NoLines
+                | TreeCtrlStyle::Single
+                | TreeCtrlStyle::HideRoot;
+            return Self::Plain(TreeCtrl::builder(parent).with_style(style).build());
+        }
+        let tree = DataViewTreeCtrl::builder(parent)
+            // wxWidgets' usual style for it, which wxDragon leaves out.
+            .with_style(DataViewTreeCtrlStyle::from_bits_retain(
+                DataViewStyle::NoHeader.bits(),
+            ))
+            .build();
+        platform::read_only(&tree);
+        // wxWidgets' own takes its name from the label before it, and this one doesn't.
+        platform::name(&tree, tr!("Your library"), false);
+        Self::Data(tree)
+    }
+
+    fn widget(&self) -> &dyn WxWidget {
+        match self {
+            Self::Plain(tree) => tree,
+            Self::Data(tree) => tree,
+        }
+    }
+
+    fn add_to(&self, sizer: &BoxSizer, flags: SizerFlag, gap: i32) {
+        match self {
+            Self::Plain(tree) => sizer.add(tree, 1, flags, gap),
+            Self::Data(tree) => sizer.add(tree, 1, flags, gap),
+        };
+    }
+
+    fn root(&self) -> Node {
+        match self {
+            Self::Plain(tree) => {
+                Node::Plain(tree.add_root("", None, None).expect("the tree is new"))
+            }
+            // A data view's top items are under the invalid one.
+            Self::Data(_) => Node::Data(0),
+        }
+    }
+
+    /// `container` for an item that can have others under it.
+    fn append(&self, parent: &Node, title: &str, container: bool) -> Option<Node> {
+        match (self, parent) {
+            (Self::Plain(tree), Node::Plain(parent)) => {
+                tree.append_item(parent, title, None, None).map(Node::Plain)
+            }
+            (Self::Data(tree), Node::Data(_)) => {
+                let parent = Self::item(parent)?;
+                let item = if container {
+                    tree.append_container(&parent, title, -1, -1)
+                } else {
+                    tree.append_item(&parent, title, -1)
+                };
+                Some(Node::Data(item.get_id::<c_void>()? as usize))
+            }
+            _ => None,
+        }
+    }
+
+    /// The data view's item `node` stands for.
+    fn item(node: &Node) -> Option<DataViewItem> {
+        match node {
+            // SAFETY: the ID of an item of the tree that is still there, or the invalid one.
+            Node::Data(id) => Some(unsafe { DataViewItem::from_id_ptr(*id as *const c_void) }),
+            Node::Plain(_) => None,
+        }
+    }
+
+    fn select(&self, node: &Node) {
+        match (self, node) {
+            (Self::Plain(tree), Node::Plain(node)) => tree.select_item(node),
+            (Self::Data(tree), Node::Data(_)) => {
+                if let Some(item) = Self::item(node) {
+                    tree.select(&item);
+                    tree.ensure_visible(&item);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn selected(&self) -> Option<Node> {
+        match self {
+            Self::Plain(tree) => tree.get_selection().map(Node::Plain),
+            Self::Data(tree) => {
+                let id = tree.get_selection()?.get_id::<c_void>()? as usize;
+                Some(Node::Data(id))
+            }
+        }
+    }
+
+    fn is_selected(&self, node: &Node) -> bool {
+        match (self, node) {
+            (Self::Plain(tree), Node::Plain(node)) => tree.is_selected(node),
+            (Self::Data(_), Node::Data(id)) => {
+                matches!(self.selected(), Some(Node::Data(selected)) if selected == *id)
+            }
+            _ => false,
+        }
+    }
+
+    fn is_expanded(&self, node: &Node) -> bool {
+        match (self, node) {
+            (Self::Plain(tree), Node::Plain(node)) => tree.is_expanded(node),
+            (Self::Data(tree), Node::Data(_)) => {
+                Self::item(node).is_some_and(|item| tree.is_expanded(&item))
+            }
+            _ => false,
+        }
+    }
+
+    fn expand(&self, node: &Node) {
+        match (self, node) {
+            (Self::Plain(tree), Node::Plain(node)) => tree.expand(node),
+            (Self::Data(tree), Node::Data(_)) => {
+                if let Some(item) = Self::item(node) {
+                    tree.expand(&item);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn delete_children(&self, node: &Node) {
+        match (self, node) {
+            (Self::Plain(tree), Node::Plain(node)) => tree.delete_children(node),
+            (Self::Data(tree), Node::Data(_)) => {
+                if let Some(item) = Self::item(node) {
+                    tree.delete_children(&item);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn has_focus(&self) -> bool {
+        // A data view's focus is on the table inside it.
+        platform::has_focus_within(self.widget().get_handle())
+    }
+
+    fn on_selection_changed(&self, act: impl Fn() + 'static) {
+        match self {
+            Self::Plain(tree) => {
+                tree.on_selection_changed(move |_| act());
+            }
+            Self::Data(tree) => {
+                tree.on_selection_changed(move |_| act());
+            }
+        }
     }
 }
 
@@ -71,22 +246,21 @@ impl Sidebar {
             .build();
         sizer.add(&kind, 0, around, gap);
         label(tr!("Your library"));
-        let tree = TreeCtrl::builder(&panel)
-            .with_style(
-                TreeCtrlStyle::HasButtons
-                    | TreeCtrlStyle::LinesAtRoot
-                    | TreeCtrlStyle::NoLines
-                    | TreeCtrlStyle::Single
-                    | TreeCtrlStyle::HideRoot,
-            )
-            .build();
-        sizer.add(&tree, 1, around, gap);
+        let tree = Tree::new(&panel);
+        tree.add_to(&sizer, around, gap);
         panel.set_sizer(sizer, true);
 
         let mut places = Vec::new();
-        let mut add = |parent: &TreeItemId, title: &str, source| {
+        let mut add = |parent: &Node, title: &str, source| {
+            let container = matches!(
+                source,
+                Source::Library {
+                    kind: MediaType::Playlist,
+                    ..
+                }
+            );
             let node = tree
-                .append_item(parent, title, None, None)
+                .append(parent, title, container)
                 .expect("the tree takes items");
             places.push(Place {
                 title: title.to_owned(),
@@ -95,7 +269,7 @@ impl Sidebar {
             });
             node
         };
-        let root = tree.add_root("", None, None).expect("the tree is new");
+        let root = tree.root();
         add(&root, super::music::HOME_TITLE.text(), Source::Home);
         add(&root, tr!("Recommendations"), Source::Discover);
         for (title, source) in library::library() {
@@ -130,7 +304,7 @@ impl Sidebar {
             }
         });
         let weak = Rc::downgrade(app);
-        bar.tree.on_selection_changed(move |_| {
+        bar.tree.on_selection_changed(move || {
             if let Some(app) = weak.upgrade().filter(|app| !app.sidebar.quiet.get()) {
                 app.open_place_soon();
             }
@@ -174,7 +348,7 @@ impl Sidebar {
     }
 
     pub fn set_focus(&self) {
-        self.tree.set_focus();
+        self.tree.widget().set_focus();
     }
 
     fn quietly(&self, act: impl FnOnce()) {
@@ -189,7 +363,7 @@ impl Sidebar {
         if let Some(place) = places.iter().find(|p| same(&p.source, source))
             && !self.tree.is_selected(&place.node)
         {
-            self.quietly(|| self.tree.select_item(&place.node));
+            self.quietly(|| self.tree.select(&place.node));
         }
     }
 
@@ -216,14 +390,14 @@ impl Sidebar {
                 .as_ref()
                 .is_some_and(|p| matches!(p.source, Source::Inside(_)))
             {
-                self.tree.select_item(&self.playlists);
+                self.tree.select(&self.playlists);
             }
             let mut places = self.places.borrow_mut();
             places.retain(|p| !matches!(p.source, Source::Inside(_)));
             self.tree.delete_children(&self.playlists);
             for playlist in playlists {
                 let title = playlist.title();
-                let node = self.tree.append_item(&self.playlists, &title, None, None);
+                let node = self.tree.append(&self.playlists, &title, false);
                 if let Some(node) = node {
                     let source = Source::Inside(Box::new(playlist));
                     places.push(Place {

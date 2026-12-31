@@ -10,9 +10,12 @@ use std::ffi::c_void;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{MainThreadMarker, msg_send, sel};
-use objc2_app_kit::{NSApplication, NSPanel, NSView, NSWindow, NSWindowStyleMask};
-use objc2_foundation::{NSString, ns_string};
-use wxdragon::prelude::{Frame, ListCtrl, Point, Size, ToolBar, WxWidget};
+use objc2_app_kit::{
+    NSApplication, NSCell, NSControl, NSPanel, NSScrollView, NSTableView, NSView, NSWindow,
+    NSWindowStyleMask,
+};
+use objc2_foundation::{NSPoint, NSString, ns_string};
+use wxdragon::prelude::{DataViewTreeCtrl, Frame, ListCtrl, Point, Size, ToolBar, WxWidget};
 
 pub use hotkeys::GlobalHotkeys;
 pub use media::MediaControls;
@@ -55,16 +58,55 @@ pub fn has_focus_within(handle: *mut c_void) -> bool {
         .is_some_and(|focus| focus.isDescendantOf(view))
 }
 
-/// Whether wxWidgets' tables and icon views are the system's own. Here it draws them itself, so
-/// plain lists stand in for them until there are native ones.
-pub const LIST_VIEWS: bool = false;
+/// Whether wxWidgets' data views are the system's own: here they are, and its tables, icon
+/// views and trees are drawn by itself, which VoiceOver reads badly or not at all. So tables and
+/// the sidebar are data views, and covers are buttons.
+pub const DATA_VIEWS: bool = true;
 
 /// For icon views, which aren't used here.
 pub fn space_icons(_list: &ListCtrl, _room: Size) {}
 
-/// For tables and icon views, which aren't used here.
-pub fn row_corner(_list: &ListCtrl, _index: usize) -> Option<Point> {
-    None
+/// The scroll view that is a data view's handle, and the table in it.
+fn table_of(widget: &impl WxWidget) -> Option<(&NSScrollView, Retained<NSTableView>)> {
+    // SAFETY: wxWidgets' handle of a data view on macOS is its NSScrollView, alive as long as
+    // the widget.
+    let view = unsafe { widget.get_handle().cast::<NSView>().as_ref() }?;
+    let scroll = view.downcast_ref::<NSScrollView>()?;
+    let table = scroll.documentView()?.downcast::<NSTableView>().ok()?;
+    Some((scroll, table))
+}
+
+/// The lower left corner of row `index` of a data view, where its menu goes.
+pub fn row_corner(list: &impl WxWidget, index: usize) -> Option<Point> {
+    let (scroll, table) = table_of(list)?;
+    let row = table.rectOfRow(isize::try_from(index).ok()?);
+    if row.size.height <= 0.0 {
+        return None;
+    }
+    // The table counts from its top, and wxWidgets from the top of the scroll view.
+    let corner = NSPoint::new(row.origin.x, row.origin.y + row.size.height);
+    let corner = table.convertPoint_toView(corner, Some(scroll));
+    let y = if scroll.isFlipped() {
+        corner.y
+    } else {
+        scroll.bounds().size.height - corner.y
+    };
+    Some(Point::new(corner.x as i32, y as i32))
+}
+
+/// wxWidgets makes the items of a `DataViewTreeCtrl` editable, so VoiceOver calls them edit
+/// text and lets the user rename them.
+pub fn read_only(tree: &DataViewTreeCtrl) {
+    let Some((_, table)) = table_of(tree) else {
+        return;
+    };
+    for column in table.tableColumns() {
+        column.setEditable(false);
+        // VoiceOver goes by the cell, which wxWidgets makes editable apart.
+        if let Ok(cell) = column.dataCell().downcast::<NSCell>() {
+            cell.setEditable(false);
+        }
+    }
 }
 
 /// Not there: on macOS `Control+F5` goes to the toolbar, as in every program.
@@ -74,8 +116,14 @@ pub fn focus_toolbar(_toolbar: &ToolBar) -> bool {
 
 /// Names a widget for screen readers: other than by its text, or as a `group` of what's in it.
 pub fn name(widget: &impl WxWidget, name: &str, group: bool) {
+    // A data view is read as the table in it.
+    let table = table_of(widget).map(|(_, table)| table);
     // SAFETY: wxWidgets' handle of a window on macOS is its NSView, alive as long as the widget.
-    let Some(view) = (unsafe { widget.get_handle().cast::<NSView>().as_ref() }) else {
+    let view = match &table {
+        Some(table) => Some(&****table),
+        None => unsafe { widget.get_handle().cast::<NSView>().as_ref() },
+    };
+    let Some(view) = view else {
         return;
     };
     let label = NSString::from_str(name);
@@ -86,6 +134,14 @@ pub fn name(widget: &impl WxWidget, name: &str, group: bool) {
             let () = msg_send![view, setAccessibilityRole: ns_string!("AXGroup")];
         }
         let () = msg_send![view, setAccessibilityLabel: &*label];
+    }
+    // A button is read as its cell, which doesn't take the name from the button.
+    if let Some(cell) = view
+        .downcast_ref::<NSControl>()
+        .and_then(|control| control.cell())
+    {
+        // SAFETY: every NSCell has this setter, of the NSAccessibility protocol.
+        let () = unsafe { msg_send![&*cell, setAccessibilityLabel: &*label] };
     }
 }
 

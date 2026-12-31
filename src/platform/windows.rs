@@ -140,8 +140,9 @@ pub fn focus_toolbar(toolbar: &ToolBar) -> bool {
     }
 }
 
-/// Whether wxWidgets' tables and icon views are the system's own.
-pub const LIST_VIEWS: bool = true;
+/// Whether wxWidgets' data views are the system's own. Here it draws them itself, and its
+/// tables, icon views and trees are the system's.
+pub const DATA_VIEWS: bool = false;
 
 /// Gives each item of an icon view this much room.
 pub fn space_icons(list: &ListCtrl, room: Size) {
@@ -150,8 +151,8 @@ pub fn space_icons(list: &ListCtrl, room: Size) {
     unsafe { SendMessageW(list.get_handle(), LVM_SETICONSPACING, 0, room as LPARAM) };
 }
 
-/// The lower left corner of the name of row `index`, where its menu goes.
-pub fn row_corner(list: &ListCtrl, index: usize) -> Option<Point> {
+/// The lower left corner of the name of row `index` of a list view, where its menu goes.
+pub fn row_corner(list: &impl WxWidget, index: usize) -> Option<Point> {
     let mut area = RECT {
         left: LVIR_LABEL as i32,
         top: 0,
@@ -165,6 +166,9 @@ pub fn row_corner(list: &ListCtrl, index: usize) -> Option<Point> {
     };
     (found != 0).then(|| Point::new(area.left, area.bottom))
 }
+
+/// For data views, which aren't used here.
+pub fn read_only(_tree: &DataViewTreeCtrl) {}
 
 /// The name of a window, and whether it's a group.
 struct Named {

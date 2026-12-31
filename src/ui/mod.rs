@@ -11,6 +11,7 @@ mod about;
 mod bar;
 mod choosers;
 pub(crate) mod commands;
+mod covers;
 mod dialogs;
 mod group;
 mod home;

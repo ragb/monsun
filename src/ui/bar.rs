@@ -517,16 +517,8 @@ impl App {
 
     /// How far the selected player is, and how long the track is if it's known.
     pub fn position(&self) -> Option<(f64, Option<f64>)> {
-        let player = self.selected()?;
-        let live = self.live.borrow();
-        let leader = live.leader(&player);
-        Some(match live.queue_of(&player) {
-            Some(queue) if queue.current_item_id.is_some() => (
-                queue.position.seconds(queue.state),
-                queue.seconds.or(leader.seconds),
-            ),
-            _ => (leader.position.seconds(leader.state), leader.seconds),
-        })
+        let (position, seconds, _) = self.live.borrow().position(&self.selected()?);
+        Some((position, seconds))
     }
 
     /// "Song by Artist, from Album", for the selected player.

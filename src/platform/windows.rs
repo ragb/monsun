@@ -1,6 +1,7 @@
 //! What Windows does its own way.
 
 pub mod instance;
+mod media;
 mod tray;
 
 use std::ffi::c_void;
@@ -19,6 +20,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 use wxdragon::prelude::*;
 
+pub use media::MediaControls;
 pub use tray::Tray;
 pub use wx_utils::global_hotkeys::GlobalHotkeys;
 

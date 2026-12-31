@@ -173,6 +173,15 @@ controles.
 A música vai para o reprodutor que você controla, que pode não ser este computador. Veja
 [Reprodutores](#reprodutores).
 
+### Teclas de mídia
+
+As teclas de mídia do teclado, os botões do fone de ouvido e os controles de mídia do próprio sistema também
+funcionam, sem configurar nada. No Windows, eles ficam nas configurações rápidas e na tela de bloqueio. No
+macOS, ficam na Central de Controle, em "Reproduzindo Agora". Eles mostram o que está tocando e podem mudar a posição.
+
+São para o reprodutor deste computador, seja qual for o que você controla na janela, e só enquanto ele estiver
+tocando ou em pausa. Quando ele para, as teclas voltam para os seus outros programas.
+
 ## A fila
 
 `Ctrl+2`, ou o botão Fila, mostra o que vai tocar.

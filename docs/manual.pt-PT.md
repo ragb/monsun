@@ -171,6 +171,15 @@ ordem aleatória, repetir, transição gradual e um botão para adicionar o que 
 
 A música vai para o leitor que controla, que pode não ser este computador. Veja [Leitores](#leitores).
 
+### Teclas multimédia
+
+As teclas multimédia do teclado, os botões dos auscultadores e os controlos multimédia do próprio sistema
+também funcionam, sem configurar nada. No Windows, estes estão nas definições rápidas e no ecrã de bloqueio. No
+macOS, estão na Central de Controlo, em "A reproduzir". Mostram o que está a tocar e podem mudar a posição.
+
+São para o leitor deste computador, seja qual for o que controla na janela, e só enquanto ele estiver a tocar ou
+em pausa. Quando para, as teclas voltam para os seus outros programas.
+
 ## A fila
 
 `Ctrl+2`, ou o botão Fila, mostra o que vai tocar.

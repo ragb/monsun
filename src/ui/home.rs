@@ -22,8 +22,8 @@ const FRESH: Duration = Duration::from_secs(600);
 /// Letters typed closer together than this look for a card with all of them.
 const TYPING_PAUSE: Duration = Duration::from_secs(1);
 /// How wide a cover is, and what's around it in the button, in unscaled pixels.
-const COVER: i32 = 144;
-const PADDING: i32 = 12;
+pub const COVER: i32 = 144;
+pub const PADDING: i32 = 12;
 /// How far a step of the scroll bar goes.
 const SCROLL: i32 = 16;
 
@@ -111,6 +111,43 @@ fn lowered(picture: &Bitmap, by: u32) -> Bitmap {
     Bitmap::from_rgba(&data, width, height + by).unwrap_or_else(|| picture.clone())
 }
 
+/// What a card says under its cover: `title` in up to two lines and `detail` in one, and
+/// whether some had to be left out.
+pub fn card_text(window: &impl WxWidget, title: &str, detail: &str) -> (String, bool) {
+    let cover = window.from_dip_int(COVER);
+    let dc = ClientDC::new(window);
+    if let Some(font) = window.get_font() {
+        dc.set_font(&font);
+    }
+    let fits = |line: &str| dc.get_text_extent(line).0 <= cover;
+    let (mut text, mut cut) = wrap(fits, title, 2);
+    if !detail.is_empty() {
+        let (more, also_cut) = wrap(fits, detail, 1);
+        text = format!("{text}\n{more}");
+        cut |= also_cut;
+    }
+    (text, cut)
+}
+
+/// How big a card is, with room for three lines so that all are the same.
+pub fn card_size(window: &impl WxWidget) -> Size {
+    let (cover, padding) = (window.from_dip_int(COVER), window.from_dip_int(PADDING));
+    let dc = ClientDC::new(window);
+    if let Some(font) = window.get_font() {
+        dc.set_font(&font);
+    }
+    Size::new(
+        cover + 2 * padding,
+        cover + 3 * dc.get_char_height() + 3 * padding,
+    )
+}
+
+/// Puts `cover` on a card.
+pub fn show_cover(button: Button, cover: &Bitmap) {
+    let padding = button.from_dip_int(PADDING) as u32;
+    button.set_bitmap(&lowered(cover, padding), ButtonBitmapPosition::Top);
+}
+
 impl Card {
     /// `mixed` says what kind of thing it is, where there are several.
     fn new(
@@ -135,32 +172,15 @@ impl Card {
             }
             Entry::Link { .. } => (tr!("Show all").to_owned(), String::new()),
         };
-        let cover = parent.from_dip_int(COVER);
-        let padding = parent.from_dip_int(PADDING);
-        let dc = ClientDC::new(parent);
-        if let Some(font) = parent.get_font() {
-            dc.set_font(&font);
-        }
-        let fits = |line: &str| dc.get_text_extent(line).0 <= cover;
-        let (mut text, mut cut) = wrap(fits, &title, 2);
-        if !detail.is_empty() {
-            let (more, also_cut) = wrap(fits, &detail, 1);
-            text = format!("{text}\n{more}");
-            cut |= also_cut;
-        }
-        // Room for three lines, so that all are the same.
-        let size = Size::new(
-            cover + 2 * padding,
-            cover + 3 * dc.get_char_height() + 3 * padding,
-        );
+        let (text, cut) = card_text(parent, &title, &detail);
+        let size = card_size(parent);
         let button = Button::builder(parent)
             .with_label(&text.replace('&', "&&"))
             .with_size(size)
             .build();
         button.set_min_size(size);
-        let show = move |cover: &Bitmap| {
-            button.set_bitmap(&lowered(cover, padding as u32), ButtonBitmapPosition::Top);
-        };
+        let show = move |cover: &Bitmap| show_cover(button, cover);
+        let cover = parent.from_dip_int(COVER);
         show(&blank(cover as u32));
         if cut {
             let full = if detail.is_empty() {

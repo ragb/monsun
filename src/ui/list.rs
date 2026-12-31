@@ -1,4 +1,6 @@
-//! A list that looks like what's in it: a table of tracks, covers, or plain lines.
+//! A list that looks like what's in it: a table of tracks, covers, or plain lines. Tables and
+//! covers are what the system has: list views on Windows, and on macOS a data view for tables
+//! and buttons with pictures for covers.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -9,6 +11,9 @@ use quiet_list::{QuietList, Select};
 use wxdragon::prelude::*;
 use wxdragon::widgets::list_ctrl::image_list_type;
 
+use super::covers::{Covers, Did};
+use super::group::Move;
+use super::music::starts_with;
 use super::pictures::blank;
 use crate::platform;
 
@@ -50,20 +55,48 @@ struct Part {
     label: StaticText,
 }
 
+/// The table: a list view where that's the system's own, and a data view where that is.
+#[derive(Clone, Copy)]
+enum Table {
+    Report(ListCtrl),
+    Data(DataViewListCtrl),
+}
+
+/// The covers: an icon view where that's the system's own, and buttons where it isn't.
+enum CoverView {
+    Icons(ListCtrl),
+    Buttons(Rc<Covers>),
+}
+
+/// The control that shows the rows now.
+enum Shown<'a> {
+    Lines(&'a QuietList<String>),
+    /// A table or icon view.
+    List(ListCtrl),
+    Data(DataViewListCtrl),
+    Buttons(&'a Covers),
+}
+
 struct Inner {
     look: RefCell<Look>,
     lines: (Part, QuietList<String>),
-    table: (Part, ListCtrl),
-    covers: (Part, ListCtrl),
+    table: (Part, Table),
+    covers: (Part, CoverView),
     /// What the table or the covers show. The lines keep their own.
     rows: RefCell<Vec<Row>>,
     /// Where each picture is among those the covers have.
     pictures: RefCell<HashMap<String, i32>>,
     /// Counts the sets of pictures, so that one on its way doesn't end up in another.
     sets: Cell<u64>,
+    /// How many columns the data view has.
+    columns: Cell<usize>,
+    /// What screen readers call the list.
+    name: RefCell<String>,
     /// While the app changes the rows rather than the user.
     busy: Cell<bool>,
     typed: Cell<Option<Instant>>,
+    /// What's been typed to go to a row, where the control doesn't do it itself.
+    finding: RefCell<String>,
     menu_by_key: Cell<bool>,
     selection_changed: Act,
     activate: Act,
@@ -107,29 +140,48 @@ impl Inner {
         }
     }
 
-    /// The control that shows the rows, unless it's the lines.
-    fn control(&self) -> Option<ListCtrl> {
+    fn shown(&self) -> Shown<'_> {
         match &*self.look.borrow() {
-            Look::Lines => None,
-            Look::Table(_) => Some(self.table.1),
-            Look::Covers => Some(self.covers.1),
+            Look::Lines => Shown::Lines(&self.lines.1),
+            Look::Table(_) => match self.table.1 {
+                Table::Report(control) => Shown::List(control),
+                Table::Data(control) => Shown::Data(control),
+            },
+            Look::Covers => match &self.covers.1 {
+                CoverView::Icons(control) => Shown::List(*control),
+                CoverView::Buttons(covers) => Shown::Buttons(covers),
+            },
         }
     }
 
     fn selected_index(&self) -> Option<usize> {
-        match self.control() {
-            Some(control) => usize::try_from(control.get_first_selected_item()).ok(),
-            None => self.lines.1.selected_index(),
+        match self.shown() {
+            Shown::Lines(lines) => lines.selected_index(),
+            Shown::List(control) => usize::try_from(control.get_first_selected_item()).ok(),
+            Shown::Data(control) => control.get_selected_row(),
+            Shown::Buttons(covers) => covers.selected(),
         }
     }
 
     fn select_index(&self, index: usize) {
-        if let Some(control) = self.control()
-            && self.selected_index() != Some(index)
-        {
-            let state = ListItemState::Selected | ListItemState::Focused;
-            control.set_item_state(index as i64, state, state);
-            control.ensure_visible(index as i64);
+        if self.selected_index() == Some(index) {
+            return;
+        }
+        match self.shown() {
+            Shown::Lines(_) => {}
+            Shown::List(control) => {
+                let state = ListItemState::Selected | ListItemState::Focused;
+                control.set_item_state(index as i64, state, state);
+                control.ensure_visible(index as i64);
+            }
+            Shown::Data(control) => {
+                control.select_row(index);
+                if let Some(item) = control.row_to_item(index) {
+                    control.set_current_item(&item);
+                    control.ensure_visible(&item);
+                }
+            }
+            Shown::Buttons(covers) => covers.select(index),
         }
     }
 
@@ -142,9 +194,11 @@ impl Inner {
     }
 
     fn set_focus(&self) {
-        match self.control() {
-            Some(control) => control.set_focus(),
-            None => self.lines.1.set_focus(),
+        match self.shown() {
+            Shown::Lines(lines) => lines.set_focus(),
+            Shown::List(control) => control.set_focus(),
+            Shown::Data(control) => control.set_focus(),
+            Shown::Buttons(covers) => covers.set_focus(),
         }
     }
 
@@ -176,12 +230,65 @@ impl Inner {
             Self::run(&self.space);
             return true;
         }
-        false
+        match self.shown() {
+            Shown::Buttons(covers) => {
+                if let Some(to) = Move::of(key) {
+                    covers.go(to);
+                    return true;
+                }
+                // A button would wait for a space.
+                if plain && matches!(code, WXK_RETURN | WXK_NUMPAD_ENTER) {
+                    Self::run(&self.activate);
+                    return true;
+                }
+            }
+            Shown::Data(_) => {}
+            // Those go to the row typed for themselves.
+            Shown::Lines(_) | Shown::List(_) => return false,
+        }
+        let letter = u32::try_from(code).ok().and_then(char::from_u32);
+        // Not the keys past the letters, such as the arrows.
+        let letter = letter.filter(|c| c.is_ascii_alphanumeric());
+        match letter.filter(|_| !key.control_down() && !key.alt_down()) {
+            Some(letter) => self.find(letter, typing),
+            None => false,
+        }
+    }
+
+    /// Goes to the next row that starts with what's being typed, where the control doesn't.
+    fn find(&self, letter: char, typing: bool) -> bool {
+        let text = {
+            let mut text = self.finding.borrow_mut();
+            if !typing {
+                text.clear();
+            }
+            text.extend(letter.to_lowercase());
+            text.clone()
+        };
+        let rows = self.rows.borrow();
+        if rows.is_empty() {
+            return true;
+        }
+        // One letter goes on to the next; more of them may still be this one.
+        let from = self.selected_index().unwrap_or(0) + usize::from(text.chars().count() == 1);
+        let found = (0..rows.len())
+            .map(|i| (from + i) % rows.len())
+            .find(|i| starts_with(rows[*i].cells.first().unwrap_or(&rows[*i].label), &text));
+        drop(rows);
+        if let Some(index) = found.filter(|i| Some(*i) != self.selected_index()) {
+            self.busy.set(true);
+            self.select_index(index);
+            self.busy.set(false);
+            Self::run(&self.selection_changed);
+        }
+        true
     }
 
     /// Starts the covers' pictures anew, with only the one for those without.
     fn clear_pictures(&self) {
-        let control = self.covers.1;
+        let CoverView::Icons(control) = self.covers.1 else {
+            return;
+        };
         let side = control.from_dip_int(COVER);
         let pictures = ImageList::new(side, side, false, 1);
         pictures.add_bitmap(&blank(side as u32));
@@ -194,7 +301,9 @@ impl Inner {
 
     /// Has the picture of row `index` shown, once it's there.
     fn ask_picture(self: &Rc<Self>, index: usize) {
-        let control = self.covers.1;
+        let CoverView::Icons(control) = self.covers.1 else {
+            return;
+        };
         let Some(image) = self.rows.borrow()[index].image.clone() else {
             control.set_item_image(index as i64, 0);
             return;
@@ -212,7 +321,9 @@ impl Inner {
             let Some(list) = weak.upgrade().filter(|list| list.sets.get() == set) else {
                 return;
             };
-            let control = list.covers.1;
+            let CoverView::Icons(control) = list.covers.1 else {
+                return;
+            };
             let place = control
                 .get_image_list(image_list_type::NORMAL)
                 .map_or(-1, |pictures| pictures.add_bitmap(cover));
@@ -268,10 +379,41 @@ impl Inner {
         }
     }
 
+    /// The same for a data view.
+    fn replace_data(&self, control: DataViewListCtrl, rows: Vec<Row>) {
+        let columns = self.columns.get();
+        let before = self.rows.replace(rows);
+        let rows = self.rows.borrow();
+        for index in (rows.len()..before.len()).rev() {
+            control.delete_item(index);
+        }
+        for (index, row) in rows.iter().enumerate() {
+            // It has as many values as columns, or it fails.
+            let cell = |column: usize| row.cells.get(column).map_or("", String::as_str);
+            match before.get(index) {
+                None => {
+                    let cells: Vec<Variant> = (0..columns).map(|c| cell(c).into()).collect();
+                    control.insert_item(index, &cells);
+                }
+                Some(old) => {
+                    for column in 0..columns {
+                        if old.cells.get(column).map_or("", String::as_str) != cell(column) {
+                            control.set_text_value(index, column, cell(column));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     fn update(self: &Rc<Self>, rows: Vec<Row>, select: &Select<String>) {
-        let Some(control) = self.control() else {
-            let rows = rows.into_iter().map(|r| (r.key, r.label)).collect();
-            return self.lines.1.update_labelled(rows, select.clone());
+        let control = match self.shown() {
+            Shown::Lines(lines) => {
+                let rows = rows.into_iter().map(|r| (r.key, r.label)).collect();
+                return lines.update_labelled(rows, select.clone());
+            }
+            Shown::List(control) => Some(control),
+            Shown::Data(_) | Shown::Buttons(_) => None,
         };
         let was = self.selected();
         let index = self.selected_index();
@@ -284,21 +426,45 @@ impl Inner {
         }
         .min(rows.len().saturating_sub(1));
         self.busy.set(true);
-        if *select != Select::Keep && *self.look.borrow() == Look::Covers {
-            control.delete_all_items();
-            self.rows.borrow_mut().clear();
-            self.clear_pictures();
-        }
         let more = rows.len() > self.rows.borrow().len() + 20;
-        if more {
-            control.freeze();
+        match (control, self.shown()) {
+            (Some(control), _) => {
+                if *select != Select::Keep && *self.look.borrow() == Look::Covers {
+                    control.delete_all_items();
+                    self.rows.borrow_mut().clear();
+                    self.clear_pictures();
+                }
+                if more {
+                    control.freeze();
+                }
+                self.replace(control, rows);
+            }
+            (None, Shown::Data(control)) => {
+                if more {
+                    control.freeze();
+                }
+                self.replace_data(control, rows);
+            }
+            (None, Shown::Buttons(covers)) => {
+                if more {
+                    covers.scroll.freeze();
+                }
+                let load = self.loader.borrow().clone();
+                covers.update(&rows, *select == Select::Keep, load.as_ref());
+                self.rows.replace(rows);
+            }
+            (None, Shown::Lines(_) | Shown::List(_)) => {}
         }
-        self.replace(control, rows);
         if !self.rows.borrow().is_empty() {
             self.select_index(to);
         }
         if more {
-            control.thaw();
+            match self.shown() {
+                Shown::List(control) => control.thaw(),
+                Shown::Data(control) => control.thaw(),
+                Shown::Buttons(covers) => covers.scroll.thaw(),
+                Shown::Lines(_) => {}
+            }
         }
         self.busy.set(false);
         if self.selected() != was {
@@ -307,9 +473,18 @@ impl Inner {
     }
 
     fn selected(&self) -> Option<String> {
-        match self.control() {
-            Some(_) => Some(self.rows.borrow().get(self.selected_index()?)?.key.clone()),
-            None => self.lines.1.selected(),
+        match self.shown() {
+            Shown::Lines(lines) => lines.selected(),
+            _ => Some(self.rows.borrow().get(self.selected_index()?)?.key.clone()),
+        }
+    }
+
+    /// Takes away the table's columns, which wxDragon has no call for.
+    fn clear_columns(control: DataViewListCtrl) {
+        let handle = control.handle_ptr();
+        if !handle.is_null() {
+            // SAFETY: a live data view, which is what the call takes.
+            unsafe { wxdragon::ffi::wxd_DataViewCtrl_ClearColumns(handle) };
         }
     }
 }
@@ -329,9 +504,25 @@ impl List {
         let quiet = QuietList::new(&lines.panel, name);
         lines.finish(&quiet);
         let table = Part::new(&panel, name, large);
-        let cells = control(&table, ListCtrlStyle::Report);
+        let cells = if platform::DATA_VIEWS {
+            let cells = DataViewListCtrl::builder(&table.panel)
+                .with_style(DataViewStyle::Single)
+                .build();
+            table.finish(&cells);
+            Table::Data(cells)
+        } else {
+            Table::Report(control(&table, ListCtrlStyle::Report))
+        };
         let covers = Part::new(&panel, name, large);
-        let icons = control(&covers, ListCtrlStyle::Icon | ListCtrlStyle::AutoArrange);
+        let icons = if platform::DATA_VIEWS {
+            let buttons = Covers::new(&covers.panel);
+            buttons.set_name(name);
+            covers.finish(&buttons.scroll);
+            CoverView::Buttons(buttons)
+        } else {
+            let style = ListCtrlStyle::Icon | ListCtrlStyle::AutoArrange;
+            CoverView::Icons(control(&covers, style))
+        };
         let sizer = BoxSizer::builder(Orientation::Vertical).build();
         for part in [&lines, &table, &covers] {
             sizer.add(&part.panel, 1, SizerFlag::Expand, 0);
@@ -347,8 +538,11 @@ impl List {
             rows: RefCell::default(),
             pictures: RefCell::default(),
             sets: Cell::new(0),
+            columns: Cell::new(0),
+            name: RefCell::new(name.to_owned()),
             busy: Cell::new(false),
             typed: Cell::new(None),
+            finding: RefCell::default(),
             menu_by_key: Cell::new(false),
             selection_changed: RefCell::default(),
             activate: RefCell::default(),
@@ -357,7 +551,17 @@ impl List {
             key: RefCell::default(),
             loader: RefCell::default(),
         });
-        for (part, control) in [&inner.table, &inner.covers] {
+        let lists = [
+            match inner.table.1 {
+                Table::Report(control) => Some(control),
+                Table::Data(_) => None,
+            },
+            match inner.covers.1 {
+                CoverView::Icons(control) => Some(control),
+                CoverView::Buttons(_) => None,
+            },
+        ];
+        for control in lists.into_iter().flatten() {
             let weak = Rc::downgrade(&inner);
             control.on_item_selected(move |_| {
                 if let Some(list) = weak.upgrade().filter(|list| !list.busy.get()) {
@@ -377,6 +581,45 @@ impl List {
                     Inner::run(&list.context_menu);
                 }
             });
+        }
+        if let Table::Data(control) = inner.table.1 {
+            let weak = Rc::downgrade(&inner);
+            // Here it comes for the app's changes too.
+            control.on_selection_changed(move |_| {
+                if let Some(list) = weak.upgrade().filter(|list| !list.busy.get()) {
+                    Inner::run(&list.selection_changed);
+                }
+            });
+            let weak = Rc::downgrade(&inner);
+            control.on_item_activated(move |_| {
+                if let Some(list) = weak.upgrade() {
+                    Inner::run(&list.activate);
+                }
+            });
+            let weak = Rc::downgrade(&inner);
+            control.on_item_context_menu(move |_| {
+                if let Some(list) = weak.upgrade() {
+                    list.menu_by_key.set(false);
+                    Inner::run(&list.context_menu);
+                }
+            });
+        }
+        if let CoverView::Buttons(covers) = &inner.covers.1 {
+            let weak = Rc::downgrade(&inner);
+            covers.on(move |did| {
+                let Some(list) = weak.upgrade() else { return };
+                match did {
+                    Did::Focus if !list.busy.get() => Inner::run(&list.selection_changed),
+                    Did::Focus => {}
+                    Did::Click => Inner::run(&list.activate),
+                    Did::Menu => {
+                        list.menu_by_key.set(false);
+                        Inner::run(&list.context_menu);
+                    }
+                }
+            });
+        }
+        for part in [&inner.table.0, &inner.covers.0] {
             let weak = Rc::downgrade(&inner);
             part.panel.on_char_hook(move |event| {
                 let done = weak.upgrade().is_some_and(|list| list.pressed(&event));
@@ -424,12 +667,6 @@ impl List {
     }
 
     fn set_look(&self, look: Look) {
-        // Only where they are native.
-        let look = if platform::LIST_VIEWS {
-            look
-        } else {
-            Look::Lines
-        };
         let inner = &self.inner;
         if *inner.look.borrow() == look {
             return;
@@ -438,19 +675,40 @@ impl List {
         let old = inner.look.replace(look.clone());
         inner.busy.set(true);
         inner.rows.borrow_mut().clear();
-        for (_, control) in [&inner.table, &inner.covers] {
-            control.delete_all_items();
+        match inner.table.1 {
+            Table::Report(control) => {
+                control.delete_all_items();
+            }
+            Table::Data(control) => control.delete_all_items(),
+        }
+        match &inner.covers.1 {
+            CoverView::Icons(control) => {
+                control.delete_all_items();
+            }
+            CoverView::Buttons(covers) => covers.update(&[], false, None),
         }
         inner.lines.1.update_labelled(Vec::new(), Select::Start);
+        let width = |i: usize| self.panel.from_dip_int(if i == 0 { 300 } else { 150 });
         match look {
-            Look::Table(headings) => {
-                let table = inner.table.1;
-                table.clear_all();
-                for (i, heading) in headings.iter().enumerate() {
-                    let width = table.from_dip_int(if i == 0 { 300 } else { 150 });
-                    table.insert_column(i as i64, heading, ListColumnFormat::Left, width);
+            Look::Table(headings) => match inner.table.1 {
+                Table::Report(table) => {
+                    table.clear_all();
+                    for (i, heading) in headings.iter().enumerate() {
+                        table.insert_column(i as i64, heading, ListColumnFormat::Left, width(i));
+                    }
                 }
-            }
+                Table::Data(table) => {
+                    Inner::clear_columns(table);
+                    for (i, heading) in headings.iter().enumerate() {
+                        let (left, resizable) =
+                            (DataViewAlign::Left, DataViewColumnFlags::Resizable);
+                        table.append_text_column(heading, i, left, width(i), resizable);
+                    }
+                    inner.columns.set(headings.len());
+                    // Unlike wxWidgets' list view, it doesn't take the name of its label.
+                    platform::name(&table, &inner.name.borrow(), false);
+                }
+            },
             Look::Covers => inner.clear_pictures(),
             Look::Lines => {}
         }
@@ -465,7 +723,7 @@ impl List {
         if focused {
             inner.set_focus();
         }
-        for (other, _) in [&inner.table, &inner.covers] {
+        for other in [&inner.table.0, &inner.covers.0] {
             other
                 .panel
                 .show(other.panel.handle_ptr() == part.handle_ptr());
@@ -496,6 +754,13 @@ impl List {
             }
         }
         inner.lines.1.set_name(name);
+        inner.name.replace(name.to_owned());
+        if let Table::Data(table) = inner.table.1 {
+            platform::name(&table, name, false);
+        }
+        if let CoverView::Buttons(covers) = &inner.covers.1 {
+            covers.set_name(name);
+        }
     }
 
     pub fn selected(&self) -> Option<String> {
@@ -509,8 +774,8 @@ impl List {
     /// Goes to the row with `key`, if it's there.
     pub fn select(&self, key: &String) {
         let inner = &self.inner;
-        if inner.control().is_none() {
-            return inner.lines.1.select(Some(key));
+        if let Shown::Lines(lines) = inner.shown() {
+            return lines.select(Some(key));
         }
         let index = inner.rows.borrow().iter().position(|r| r.key == *key);
         if let Some(index) = index {
@@ -521,9 +786,9 @@ impl List {
     }
 
     pub fn len(&self) -> usize {
-        match self.inner.control() {
-            Some(_) => self.inner.rows.borrow().len(),
-            None => self.inner.lines.1.len(),
+        match self.inner.shown() {
+            Shown::Lines(lines) => lines.len(),
+            _ => self.inner.rows.borrow().len(),
         }
     }
 
@@ -537,14 +802,25 @@ impl List {
 
     /// Shows `menu` by the row the user is on, or at the mouse if it was asked for with it.
     pub fn popup_menu(&self, menu: &mut Menu) {
-        let Some(control) = self.inner.control() else {
-            return self.inner.lines.1.popup_menu(menu);
+        let by_key = self.inner.menu_by_key.get();
+        let index = self.selected_index().filter(|_| by_key);
+        let corner = |control: &dyn WxWidget, corner: Option<Point>| {
+            corner.map(|corner| control.client_to_screen(corner))
         };
-        let place = self
-            .selected_index()
-            .filter(|_| self.inner.menu_by_key.get())
-            .and_then(|index| platform::row_corner(&control, index))
-            .map(|corner| control.client_to_screen(corner));
-        control.popup_menu(menu, place);
+        match self.inner.shown() {
+            Shown::Lines(lines) => lines.popup_menu(menu),
+            Shown::List(control) => {
+                let place = index.and_then(|index| platform::row_corner(&control, index));
+                control.popup_menu(menu, corner(&control, place));
+            }
+            Shown::Data(control) => {
+                let place = index.and_then(|index| platform::row_corner(&control, index));
+                control.popup_menu(menu, corner(&control, place));
+            }
+            Shown::Buttons(covers) => {
+                let place = covers.menu_place().filter(|_| by_key);
+                covers.scroll.popup_menu(menu, place);
+            }
+        };
     }
 }

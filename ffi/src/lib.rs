@@ -575,6 +575,11 @@ pub enum ListSource {
         text: String,
         kind: Option<MediaKind>,
     },
+    /// A music provider's own folders and categories, from a folder item's `path`; `None` is
+    /// the list of providers.
+    Browse {
+        path: Option<String>,
+    },
 }
 
 impl ListSource {
@@ -592,6 +597,7 @@ impl ListSource {
                 text: text.clone(),
                 kind: kind.map(MediaKind::core),
             },
+            Self::Browse { path } => Source::Browse(path.clone()),
         }
     }
 }

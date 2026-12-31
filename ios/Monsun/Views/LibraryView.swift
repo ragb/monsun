@@ -3,10 +3,7 @@
 import SwiftUI
 
 struct LibraryView: View {
-    @Environment(AppModel.self) private var model
     @Binding var settingsShown: Bool
-    /// The lists that have something in them, once the server has said; until then, all.
-    @State private var filled: Set<ListSource>?
 
     private static let recent: [Listing] = [
         Listing(title: String(localized: "Recently Played"), source: .recentlyPlayed),
@@ -16,6 +13,7 @@ struct LibraryView: View {
     private static let favoriteKinds: [MediaKind] = [.playlist, .artist, .album, .track, .radio]
     private static let library = kinds.map { Listing(title: $0.plural, source: .library(kind: $0, favorites: false)) }
     private static let favorites = favoriteKinds.map { Listing(title: $0.favorites, source: .library(kind: $0, favorites: true)) }
+    private static let providers = [Listing(title: String(localized: "Browse Music Providers"), source: .browse(path: nil))]
 
     var body: some View {
         NavigationStack {
@@ -23,28 +21,24 @@ struct LibraryView: View {
                 section(nil, Self.recent)
                 section("Library", Self.library)
                 section("Favorites", Self.favorites)
+                section(nil, Self.providers)
             }
             .navigationTitle("Library")
             .withListings()
             .toolbar { SettingsButton(shown: $settingsShown) }
-            .task(id: model.phase == .connected) { if model.phase == .connected { await findFilled() } }
-            .refreshable { await findFilled() }
         }
     }
 
     @ViewBuilder
     private func section(_ title: LocalizedStringKey?, _ listings: [Listing]) -> some View {
-        let shown = listings.filter { filled?.contains($0.source) ?? true }
-        if !shown.isEmpty {
-            Section {
-                ForEach(shown, id: \.self) { listing in
-                    NavigationLink(value: listing) {
-                        Label(listing.title, systemImage: symbol(listing.source))
-                    }
+        Section {
+            ForEach(listings, id: \.self) { listing in
+                NavigationLink(value: listing) {
+                    Label(listing.title, systemImage: symbol(listing.source))
                 }
-            } header: {
-                if let title { Text(title) }
             }
+        } header: {
+            if let title { Text(title) }
         }
     }
 
@@ -53,33 +47,9 @@ struct LibraryView: View {
         case .recentlyPlayed: "clock"
         case .inProgress: "playpause"
         case .library(let kind, _): kind.symbol
+        case .browse: "square.grid.2x2"
         default: "music.note.list"
         }
-    }
-
-    /// Asks for the first item of every list, all at once, and keeps those that have one.
-    private func findFilled() async {
-        guard let session = model.session else { return }
-        let sources = (Self.recent + Self.library + Self.favorites).map(\.source)
-        var found = Set<ListSource>()
-        var failed = false
-        await withTaskGroup(of: (ListSource, Bool?).self) { group in
-            for source in sources {
-                group.addTask {
-                    let page = try? await session.list(source: source, offset: 0, limit: 1)
-                    return (source, page.map { !$0.items.isEmpty })
-                }
-            }
-            for await (source, hasItems) in group {
-                switch hasItems {
-                case true?: found.insert(source)
-                case false?: break
-                case nil: failed = true
-                }
-            }
-        }
-        // If the server couldn't say, show everything rather than hide lists by mistake.
-        filled = failed ? nil : found
     }
 }
 
@@ -96,7 +66,9 @@ extension View {
             ItemListView(listing: listing)
         }
         .navigationDestination(for: MediaItem.self) { item in
-            ItemListView(listing: Listing(title: item.name, source: .inside(item: item)))
+            // A provider's folder opens into its own folders and music.
+            let source: ListSource = item.kind == .folder ? .browse(path: item.path) : .inside(item: item)
+            ItemListView(listing: Listing(title: item.name, source: source))
         }
     }
 }
@@ -241,8 +213,10 @@ struct ItemRow: View {
                     Button("Start Radio") { model.play(item, .replace, radio: true) }
                 }
             }
-            Button(item.favorite ? "Remove from Favorites" : "Add to Favorites") {
-                model.setFavorite(item, !item.favorite)
+            if item.kind != .folder {
+                Button(item.favorite ? "Remove from Favorites" : "Add to Favorites") {
+                    model.setFavorite(item, !item.favorite)
+                }
             }
         }
     }
@@ -280,9 +254,11 @@ struct ItemRow: View {
                 Button("Start Radio", systemImage: "dot.radiowaves.left.and.right") { model.play(item, .replace, radio: true) }
             }
         }
-        Button(
-            item.favorite ? "Remove from Favorites" : "Add to Favorites",
-            systemImage: item.favorite ? "heart.slash" : "heart"
-        ) { model.setFavorite(item, !item.favorite) }
+        if item.kind != .folder {
+            Button(
+                item.favorite ? "Remove from Favorites" : "Add to Favorites",
+                systemImage: item.favorite ? "heart.slash" : "heart"
+            ) { model.setFavorite(item, !item.favorite) }
+        }
     }
 }

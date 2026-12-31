@@ -600,6 +600,22 @@
         }
       }
     },
+    "Browse Music Providers": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explorar os serviços de música"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explorar os serviços de música"
+          }
+        }
+      }
+    },
     "Cannot change repeat": {
       "localizations": {
         "pt-BR": {

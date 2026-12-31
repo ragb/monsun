@@ -4,7 +4,7 @@ name: Monsun
 options:
   bundleIdPrefix: io.github.ragb
   deploymentTarget:
-    iOS: "18.0"
+    iOS: "26.0"
   developmentLanguage: en
 settings:
   base:
@@ -21,7 +21,7 @@ targets:
   Monsun:
     type: application
     platform: iOS
-    deploymentTarget: "18.0"
+    deploymentTarget: "26.0"
     sources:
       - path: Monsun
       - path: Generated/monsun_ffi.swift

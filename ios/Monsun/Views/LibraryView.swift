@@ -1,54 +1,63 @@
-// The library: its kinds of things, favorites and recent music, and the lists inside them.
+// The library: its kinds of things, favorites, the providers' own folders, and what was played
+// last; and the screens for the lists inside them.
 
 import SwiftUI
 
 struct LibraryView: View {
+    @Environment(AppModel.self) private var model
     @Binding var settingsShown: Bool
+    @State private var recent: [MediaItem] = []
 
-    private static let recent: [Listing] = [
-        Listing(title: String(localized: "Recently Played"), source: .recentlyPlayed),
-        Listing(title: String(localized: "Continue Listening"), source: .inProgress),
-    ]
-    private static let kinds: [MediaKind] = [.playlist, .artist, .album, .track, .radio, .podcast, .audiobook]
-    private static let favoriteKinds: [MediaKind] = [.playlist, .artist, .album, .track, .radio]
-    private static let library = kinds.map { Listing(title: $0.plural, source: .library(kind: $0, favorites: false)) }
-    private static let favorites = favoriteKinds.map { Listing(title: $0.favorites, source: .library(kind: $0, favorites: true)) }
-    private static let providers = [Listing(title: String(localized: "Browse Music Providers"), source: .browse(path: nil))]
+    private static let kinds: [MediaKind] = [.playlist, .artist, .album, .track, .radio, .podcast, .audiobook, .genre]
 
     var body: some View {
         NavigationStack {
             List {
-                section(nil, Self.recent)
-                section("Library", Self.library)
-                section("Favorites", Self.favorites)
-                section(nil, Self.providers)
+                Section {
+                    ForEach(Self.kinds, id: \.self) { kind in
+                        link(kind.plural, kind.symbol, .library(kind: kind, favorites: false))
+                    }
+                    link(String(localized: "Favorites"), "heart", .favorites)
+                    link(String(localized: "Browse Music Providers"), "square.grid.2x2", .browse(path: nil))
+                }
+                if !recent.isEmpty {
+                    Section {
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 16, alignment: .top), GridItem(.flexible(), alignment: .top)], spacing: 20) {
+                            ForEach(recent) { item in
+                                ItemButton(item: item) { CoverCard(item: item, width: nil) }
+                            }
+                        }
+                        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                    } header: {
+                        Text("Recently Played")
+                            .font(.title2.bold())
+                            .foregroundStyle(.primary)
+                            .textCase(nil)
+                    }
+                }
             }
             .navigationTitle("Library")
             .withListings()
             .toolbar { SettingsButton(shown: $settingsShown) }
-        }
-    }
-
-    @ViewBuilder
-    private func section(_ title: LocalizedStringKey?, _ listings: [Listing]) -> some View {
-        Section {
-            ForEach(listings, id: \.self) { listing in
-                NavigationLink(value: listing) {
-                    Label(listing.title, systemImage: symbol(listing.source))
+            .task(id: model.phase == .connected) {
+                guard model.phase == .connected, let session = model.session else { return }
+                if let page = try? await session.list(source: .recentlyPlayed, offset: 0, limit: 12) {
+                    recent = Array(page.items.prefix(12))
                 }
             }
-        } header: {
-            if let title { Text(title) }
         }
     }
 
-    private func symbol(_ source: ListSource) -> String {
-        switch source {
-        case .recentlyPlayed: "clock"
-        case .inProgress: "playpause"
-        case .library(let kind, _): kind.symbol
-        case .browse: "square.grid.2x2"
-        default: "music.note.list"
+    private func link(_ title: String, _ symbol: String, _ source: ListSource) -> some View {
+        NavigationLink(value: Listing(title: title, source: source)) {
+            Label {
+                Text(title).font(.title3)
+            } icon: {
+                Image(systemName: symbol).foregroundStyle(.tint)
+            }
+            .padding(.vertical, 2)
         }
     }
 }
@@ -73,11 +82,13 @@ extension View {
     }
 }
 
+/// Any list: it loads page by page, and shows what it has the way that suits it.
 struct ItemListView: View {
     @Environment(AppModel.self) private var model
     let listing: Listing
 
     @State private var items: [MediaItem] = []
+    @State private var shelves: [Shelf] = []
     @State private var next: UInt32? = 0
     @State private var loading = false
     @State private var failed: String?
@@ -97,38 +108,66 @@ struct ItemListView: View {
         return nil
     }
 
+    /// Whether its things are best seen as covers.
+    private var asCovers: Bool {
+        switch listing.source {
+        case .library(let kind, _): [.album, .artist, .playlist, .radio, .podcast, .audiobook, .genre].contains(kind)
+        case .similarArtists: true
+        case .search(_, let kind?): [.album, .artist, .playlist, .radio, .podcast, .audiobook].contains(kind)
+        default: false
+        }
+    }
+
     var body: some View {
+        Group {
+            if !shelves.isEmpty {
+                ShelvesView(shelves: shelves)
+            } else if let artist {
+                ArtistPage(artist: artist, albums: items, onShow: showing)
+            } else if asCovers {
+                ScrollView { CoverGrid(items: items, onShow: showing).padding(.vertical) }
+            } else {
+                rows
+            }
+        }
+        .overlay {
+            if items.isEmpty, shelves.isEmpty, artist == nil {
+                if loading {
+                    ProgressView("Loading…")
+                } else if let failed {
+                    ContentUnavailableView("Cannot read the list", systemImage: "exclamationmark.triangle", description: Text(failed))
+                } else if next == nil {
+                    ContentUnavailableView("Nothing here", systemImage: "music.note")
+                }
+            }
+        }
+        .navigationTitle(container == nil ? listing.title : "")
+        .navigationBarTitleDisplayMode(container == nil && artist == nil ? .large : .inline)
+        .task { if items.isEmpty, shelves.isEmpty { await loadMore() } }
+        .refreshable {
+            items = []
+            shelves = []
+            next = 0
+            await loadMore()
+        }
+    }
+
+    private var rows: some View {
         List {
             if let container {
-                Section {
-                    HStack {
-                        Button("Play", systemImage: "play.fill") { model.play(container, .replace) }
-                        Spacer()
-                        Button("Shuffle", systemImage: "shuffle") {
-                            model.play(items.shuffled(), from: 0)
-                        }
-                        .disabled(items.isEmpty)
-                    }
-                    .buttonStyle(.bordered)
-                }
-                .listRowBackground(Color.clear)
-            }
-            if let artist {
-                NavigationLink(value: Listing(title: String(localized: "All Tracks"), source: .artistTracks(item: artist))) {
-                    Label("All Tracks", systemImage: "music.note.list")
-                }
+                ContainerHeader(item: container, tracks: items)
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
             }
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                ItemRow(item: item) {
-                    if container != nil, item.kind == .track {
+                ItemRow(item: item, artwork: container?.kind != .album) {
+                    if container != nil || item.kind == .track {
                         model.play(items, from: index)
                     } else {
                         model.play(item)
                     }
                 }
-                .onAppear {
-                    if index == items.count - 1 { Task { await loadMore() } }
-                }
+                .onAppear { showing(index) }
             }
             if loading, !items.isEmpty {
                 HStack {
@@ -137,24 +176,11 @@ struct ItemListView: View {
                 }
             }
         }
-        .overlay {
-            if loading, items.isEmpty {
-                ProgressView("Loading…")
-            } else if !loading, items.isEmpty {
-                if let failed {
-                    ContentUnavailableView("Cannot read the list", systemImage: "exclamationmark.triangle", description: Text(failed))
-                } else if next == nil {
-                    ContentUnavailableView("Nothing here", systemImage: "music.note")
-                }
-            }
-        }
-        .navigationTitle(listing.title)
-        .task { if items.isEmpty { await loadMore() } }
-        .refreshable {
-            items = []
-            next = 0
-            await loadMore()
-        }
+        .listStyle(.plain)
+    }
+
+    private func showing(_ index: Int) {
+        if index == items.count - 1 { Task { await loadMore() } }
     }
 
     private func loadMore() async {
@@ -164,6 +190,7 @@ struct ItemListView: View {
         do {
             let page = try await session.list(source: listing.source, offset: offset, limit: Self.pageSize)
             items += page.items
+            shelves += page.shelves
             next = page.next
             failed = nil
         } catch {
@@ -173,23 +200,167 @@ struct ItemListView: View {
     }
 }
 
-/// Something in a list: it opens, if it has things inside, or plays. Its menu has the rest.
+/// The top of an album or playlist: its cover, name and artist, and the ways to play it all.
+private struct ContainerHeader: View {
+    @Environment(AppModel.self) private var model
+    let item: MediaItem
+    let tracks: [MediaItem]
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Artwork(item: item, size: 240)
+                .shadow(color: .black.opacity(0.2), radius: 16, y: 8)
+            VStack(spacing: 4) {
+                Text(item.title)
+                    .font(.title2.bold())
+                    .multilineTextAlignment(.center)
+                    .accessibilityAddTraits(.isHeader)
+                if !item.artists.isEmpty {
+                    Text(item.artists)
+                        .font(.title3)
+                        .foregroundStyle(.tint)
+                }
+                if let detail {
+                    Text(detail)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            HStack(spacing: 12) {
+                Button { model.play(item, .replace) } label: {
+                    Label("Play", systemImage: "play.fill").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glassProminent)
+                Button { model.play(tracks.shuffled(), from: 0) } label: {
+                    Label("Shuffle", systemImage: "shuffle").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glass)
+                .disabled(tracks.isEmpty)
+            }
+            .controlSize(.large)
+            .font(.headline)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+        .contextMenu { ItemMenu(item: item) }
+    }
+
+    private var detail: String? {
+        var parts: [String] = [item.kind.name]
+        if let year = item.year { parts.append(String(year)) }
+        if !tracks.isEmpty { parts.append(String(localized: "\(tracks.count) tracks")) }
+        return parts.joined(separator: " · ")
+    }
+}
+
+/// An artist: their photo, ways to play them, their tracks and similar artists, and their
+/// albums as covers.
+private struct ArtistPage: View {
+    @Environment(AppModel.self) private var model
+    let artist: MediaItem
+    let albums: [MediaItem]
+    var onShow: (Int) -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 20) {
+                VStack(spacing: 12) {
+                    Artwork(item: artist, size: 200)
+                        .shadow(color: .black.opacity(0.2), radius: 16, y: 8)
+                    Text(artist.title)
+                        .font(.largeTitle.bold())
+                        .multilineTextAlignment(.center)
+                        .accessibilityAddTraits(.isHeader)
+                    HStack(spacing: 12) {
+                        Button { model.play(artist, .replace) } label: {
+                            Label("Play", systemImage: "play.fill").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.glassProminent)
+                        Button { model.play(artist, .replace, radio: true) } label: {
+                            Label("Start Radio", systemImage: "dot.radiowaves.left.and.right").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.glass)
+                    }
+                    .controlSize(.large)
+                    .font(.headline)
+                    .padding(.horizontal)
+                }
+                VStack(spacing: 0) {
+                    pageLink("Top Tracks", "star", .topTracks(item: artist))
+                    Divider().padding(.leading, 52)
+                    pageLink("All Tracks", "music.note.list", .artistTracks(item: artist))
+                    Divider().padding(.leading, 52)
+                    pageLink("Similar Artists", "person.2", .similarArtists(item: artist))
+                }
+                .background(.fill.quinary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .padding(.horizontal)
+                if !albums.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        ShelfHeader(title: String(localized: "Albums"))
+                        CoverGrid(items: albums, onShow: onShow)
+                    }
+                }
+            }
+            .padding(.vertical)
+        }
+        .contextMenu { ItemMenu(item: artist) }
+    }
+
+    private func pageLink(_ title: LocalizedStringResource, _ symbol: String, _ source: ListSource) -> some View {
+        NavigationLink(value: Listing(title: String(localized: title), source: source)) {
+            HStack(spacing: 16) {
+                Image(systemName: symbol)
+                    .foregroundStyle(.tint)
+                    .frame(width: 24)
+                    .accessibilityHidden(true)
+                Text(title)
+                Spacer()
+                Image(systemName: "chevron.forward")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal)
+            .padding(.vertical, 12)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// An item as a row: its cover, name and what tells it apart, opening or playing it.
 struct ItemRow: View {
     @Environment(AppModel.self) private var model
     let item: MediaItem
+    var artwork = true
     var play: () -> Void
 
     var body: some View {
-        Group {
-            if item.opens {
-                NavigationLink(value: item) { label }
-            } else {
-                Button(action: play) { label }
-                    .tint(.primary)
-                    .disabled(!item.playable)
+        ItemButton(item: item, play: play) {
+            HStack(spacing: 12) {
+                if artwork {
+                    Artwork(item: item, size: 48)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.title)
+                        .lineLimit(2)
+                    if !item.subtitle.isEmpty {
+                        Text(item.subtitle)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer()
+                if item.favorite {
+                    Image(systemName: "heart.fill")
+                        .foregroundStyle(.pink)
+                        .imageScale(.small)
+                        .accessibilityLabel("Favorite")
+                }
             }
+            .contentShape(Rectangle())
         }
-        .contextMenu { menu }
         .swipeActions(edge: .leading) {
             if item.playable {
                 Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { model.play(item, .next) }
@@ -201,64 +372,6 @@ struct ItemRow: View {
                 Button("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") { model.play(item, .add) }
                     .tint(.indigo)
             }
-        }
-        .accessibilityActions {
-            if item.playable {
-                if item.opens {
-                    Button("Play") { model.play(item, .replace) }
-                }
-                Button("Play Next") { model.play(item, .next) }
-                Button("Add to Queue") { model.play(item, .add) }
-                if item.canStartRadio {
-                    Button("Start Radio") { model.play(item, .replace, radio: true) }
-                }
-            }
-            if item.kind != .folder {
-                Button(item.favorite ? "Remove from Favorites" : "Add to Favorites") {
-                    model.setFavorite(item, !item.favorite)
-                }
-            }
-        }
-    }
-
-    private var label: some View {
-        HStack {
-            Image(systemName: item.kind.symbol)
-                .foregroundStyle(.secondary)
-                .frame(width: 28)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading) {
-                Text(item.title)
-                if !item.subtitle.isEmpty {
-                    Text(item.subtitle).font(.subheadline).foregroundStyle(.secondary)
-                }
-            }
-            Spacer()
-            if item.favorite {
-                Image(systemName: "heart.fill")
-                    .foregroundStyle(.pink)
-                    .imageScale(.small)
-                    .accessibilityLabel("Favorite")
-            }
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    @ViewBuilder
-    private var menu: some View {
-        if item.playable {
-            Button("Play", systemImage: "play") { model.play(item, .replace) }
-            Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { model.play(item, .next) }
-            Button("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") { model.play(item, .add) }
-            if item.canStartRadio {
-                Button("Start Radio", systemImage: "dot.radiowaves.left.and.right") { model.play(item, .replace, radio: true) }
-            }
-        }
-        if item.kind != .folder {
-            Button(
-                item.favorite ? "Remove from Favorites" : "Add to Favorites",
-                systemImage: item.favorite ? "heart.slash" : "heart"
-            ) { model.setFavorite(item, !item.favorite) }
         }
     }
 }

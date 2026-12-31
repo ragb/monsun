@@ -29,6 +29,8 @@ final class AppModel {
     /// Goes up whenever a queue's items change, by queue ID.
     private(set) var queueRevisions: [String: Int] = [:]
     private(set) var localStatus: LocalPlayerStatus = .stopped
+    /// Whether the full Now Playing screen is open.
+    var nowPlayingShown = false
     private(set) var thisDeviceID: String?
 
     /// The player that the controls are about, as the user chose it.

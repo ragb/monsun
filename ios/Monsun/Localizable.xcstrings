@@ -244,6 +244,22 @@
         }
       }
     },
+    "%@, on %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, em %2$@"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, em %2$@"
+          }
+        }
+      }
+    },
     "%lld items": {
       "localizations": {
         "en": {
@@ -353,6 +369,64 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld resultados"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld tracks": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld track"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tracks"
+                }
+              }
+            }
+          }
+        },
+        "pt-BR": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld faixa"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld faixas"
+                }
+              }
+            }
+          }
+        },
+        "pt-PT": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld faixa"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld faixas"
                 }
               }
             }
@@ -984,6 +1058,22 @@
         }
       }
     },
+    "Close": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fechar"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fechar"
+          }
+        }
+      }
+    },
     "Connecting to Music Assistant…": {
       "localizations": {
         "pt-BR": {
@@ -1412,6 +1502,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Volume do grupo"
+          }
+        }
+      }
+    },
+    "Home": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Início"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Início"
           }
         }
       }
@@ -2036,6 +2142,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nada a tocar"
+          }
+        }
+      }
+    },
+    "Nothing is playing on %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nada tocando em %@"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nada a tocar em %@"
           }
         }
       }
@@ -2936,6 +3058,38 @@
         }
       }
     },
+    "See All": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver tudo"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver tudo"
+          }
+        }
+      }
+    },
+    "See All %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver tudo: %@"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver tudo: %@"
+          }
+        }
+      }
+    },
     "Server": {
       "localizations": {
         "pt-BR": {
@@ -3012,6 +3166,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Definições"
+          }
+        }
+      }
+    },
+    "Shows all of them": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostra todos"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostra todos"
           }
         }
       }
@@ -3188,6 +3358,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Inicia sessão numa página web e depois volta aqui."
+          }
+        }
+      }
+    },
+    "Similar Artists": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artistas parecidos"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artistas semelhantes"
           }
         }
       }
@@ -3464,6 +3650,22 @@
         }
       }
     },
+    "Top Tracks": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Faixas mais ouvidas"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Faixas mais ouvidas"
+          }
+        }
+      }
+    },
     "Track": {
       "localizations": {
         "pt-BR": {
@@ -3636,6 +3838,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "O que quer ouvir?"
+          }
+        }
+      }
+    },
+    "What you play, and what Music Assistant recommends, shows here.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aparece aqui o que você ouve e o que o Music Assistant recomenda."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aparece aqui o que ouve e o que o Music Assistant recomenda."
           }
         }
       }

@@ -5,7 +5,6 @@ import SwiftUI
 
 struct PlayersView: View {
     @Environment(AppModel.self) private var model
-    @Binding var tab: AppTab
     @Binding var settingsShown: Bool
 
     var body: some View {
@@ -44,7 +43,7 @@ struct PlayersView: View {
             }
             .navigationTitle("Players")
             .navigationDestination(for: String.self) { id in
-                PlayerDetailView(playerID: id, tab: $tab)
+                PlayerDetailView(playerID: id)
             }
             .toolbar { SettingsButton(shown: $settingsShown) }
         }
@@ -148,7 +147,6 @@ struct PlayerMenuItems: View {
 struct PlayerDetailView: View {
     @Environment(AppModel.self) private var model
     let playerID: String
-    @Binding var tab: AppTab
 
     var body: some View {
         if let player = model.player(playerID) {
@@ -172,7 +170,7 @@ struct PlayerDetailView: View {
                     } else {
                         Button("Control This Player", systemImage: "checkmark.circle") {
                             model.selectedPlayerID = player.id
-                            tab = .nowPlaying
+                            model.nowPlayingShown = true
                         }
                     }
                 }

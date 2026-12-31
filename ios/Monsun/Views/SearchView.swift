@@ -1,36 +1,53 @@
-// Searching Music Assistant: artists, albums, tracks, playlists and more, as the user types.
+// Searching Music Assistant and its providers, as the user types: what it finds, by kind.
 
 import SwiftUI
 
 struct SearchView: View {
     @Environment(AppModel.self) private var model
     @State private var text = ""
-    @State private var results: [MediaItem] = []
+    @State private var shelves: [Shelf] = []
     @State private var searching = false
     @State private var failed: String?
 
-    private static let order: [MediaKind] = [.artist, .album, .track, .playlist, .radio, .podcast, .audiobook, .genre]
+    /// How many of each kind show before "See All".
+    private static let shown = 5
 
     var body: some View {
         NavigationStack {
             List {
-                if searching, !results.isEmpty {
+                if searching, !shelves.isEmpty {
                     HStack {
                         ProgressView()
                         Text("Searching…")
                     }
                 }
-                ForEach(Self.order, id: \.self) { kind in
-                    let found = results.filter { $0.kind == kind }
-                    if !found.isEmpty {
-                        Section(kind.plural) {
-                            ForEach(found) { item in
-                                ItemRow(item: item) { model.play(item) }
+                ForEach(Array(shelves.enumerated()), id: \.offset) { _, shelf in
+                    Section {
+                        ForEach(Array(shelf.items.prefix(Self.shown).enumerated()), id: \.offset) { index, item in
+                            ItemRow(item: item) {
+                                if item.kind == .track {
+                                    model.play(shelf.items, from: index)
+                                } else {
+                                    model.play(item)
+                                }
                             }
                         }
+                        if shelf.items.count > Self.shown || shelf.all != nil {
+                            NavigationLink(value: Listing(title: shelf.title, source: shelf.all ?? .given(items: shelf.items))) {
+                                Text("See All")
+                                    .foregroundStyle(.tint)
+                            }
+                            .accessibilityLabel(String(localized: "See All \(shelf.title)"))
+                        }
+                    } header: {
+                        Text(shelf.title)
+                            .font(.title3.bold())
+                            .foregroundStyle(.primary)
+                            .textCase(nil)
                     }
                 }
             }
+            .listStyle(.plain)
             .overlay {
                 if text.isEmpty {
                     ContentUnavailableView(
@@ -40,9 +57,9 @@ struct SearchView: View {
                     )
                 } else if let failed {
                     ContentUnavailableView("Cannot search", systemImage: "exclamationmark.triangle", description: Text(failed))
-                } else if searching, results.isEmpty {
+                } else if searching, shelves.isEmpty {
                     ProgressView("Searching…")
-                } else if !searching, results.isEmpty {
+                } else if !searching, shelves.isEmpty {
                     ContentUnavailableView.search(text: text)
                 }
             }
@@ -56,7 +73,7 @@ struct SearchView: View {
     private func search() async {
         let wanted = text.trimmingCharacters(in: .whitespaces)
         guard !wanted.isEmpty, let session = model.session else {
-            results = []
+            shelves = []
             searching = false
             return
         }
@@ -69,9 +86,10 @@ struct SearchView: View {
         do {
             let page = try await session.list(source: .search(text: wanted, kind: nil), offset: 0, limit: 50)
             guard !Task.isCancelled else { return }
-            results = page.items
+            shelves = page.shelves
             failed = nil
-            AccessibilityNotification.Announcement(String(localized: "\(results.count) results")).post()
+            let count = shelves.reduce(0) { $0 + $1.items.count }
+            AccessibilityNotification.Announcement(String(localized: "\(count) results")).post()
         } catch {
             if !Task.isCancelled { failed = error.message }
         }

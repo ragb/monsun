@@ -23,7 +23,7 @@ fi
 if command -v rustup >/dev/null; then
     export PATH="$(dirname "$(rustup which rustc)"):$PATH"
 fi
-export IPHONEOS_DEPLOYMENT_TARGET=18.0
+export IPHONEOS_DEPLOYMENT_TARGET=26.0
 # A folder of its own: the desktop build sets things that iOS doesn't want.
 export CARGO_TARGET_DIR="$repo/target/ios"
 

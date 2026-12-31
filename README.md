@@ -52,7 +52,7 @@ identity and how to make one app for both Intel and Apple silicon.
 The app in `ios/` is SwiftUI, on monsun-core through a small bridge (`ffi/`, monsun-ffi) whose Swift side
 [UniFFI](https://mozilla.github.io/uniffi-rs/) makes. It controls Music Assistant's players and queues,
 browses and searches the library, plays on the device itself as a Sendspin player, also with the screen
-locked, and has App Intents for Siri, Shortcuts and Spotlight. It needs iOS 18.
+locked, and has App Intents for Siri, Shortcuts and Spotlight. It needs iOS 26.
 
 Needs Xcode, [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`) and rustup with
 the iOS targets (`rustup target add aarch64-apple-ios aarch64-apple-ios-sim`).

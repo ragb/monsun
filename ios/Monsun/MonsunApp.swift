@@ -10,6 +10,8 @@ struct MonsunApp: App {
 
     init() {
         MonsunShortcuts.updateAppShortcutParameters()
+        // Covers come again and again as the lists scroll.
+        URLCache.shared = URLCache(memoryCapacity: 64 << 20, diskCapacity: 512 << 20)
     }
 
     var body: some Scene {
@@ -21,34 +23,43 @@ struct MonsunApp: App {
 }
 
 enum AppTab: Hashable {
-    case nowPlaying, players, library, search
+    case home, library, players, search
 }
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
-    @State private var tab = AppTab.nowPlaying
+    @State private var tab = AppTab.home
     @State private var settingsShown = false
 
     var body: some View {
+        @Bindable var model = model
         if model.phase == .signedOut || model.phase == .expired {
             SignInView(expired: model.phase == .expired)
         } else {
             TabView(selection: $tab) {
-                Tab("Now Playing", systemImage: "play.circle", value: AppTab.nowPlaying) {
-                    NowPlayingView(settingsShown: $settingsShown)
-                }
-                Tab("Players", systemImage: "hifispeaker.2", value: AppTab.players) {
-                    PlayersView(tab: $tab, settingsShown: $settingsShown)
+                Tab("Home", systemImage: "house", value: AppTab.home) {
+                    HomeView(settingsShown: $settingsShown)
                 }
                 Tab("Library", systemImage: "square.stack", value: AppTab.library) {
                     LibraryView(settingsShown: $settingsShown)
+                }
+                Tab("Players", systemImage: "hifispeaker.2", value: AppTab.players) {
+                    PlayersView(settingsShown: $settingsShown)
                 }
                 Tab(value: AppTab.search, role: .search) {
                     SearchView()
                 }
             }
+            .tabBarMinimizeBehavior(.onScrollDown)
+            .tabViewBottomAccessory {
+                MiniPlayer()
+            }
             .safeAreaInset(edge: .top, spacing: 0) {
                 StatusBanner()
+            }
+            .sheet(isPresented: $model.nowPlayingShown) {
+                NowPlayingScreen()
+                    .accessibilityAction(.magicTap) { playPause() }
             }
             .sheet(isPresented: $settingsShown) {
                 SettingsView()

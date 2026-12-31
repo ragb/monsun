@@ -36,6 +36,8 @@ pub struct Sidebar {
     /// While the app moves the selection rather than the user.
     quiet: Cell<bool>,
     moves: Cell<u64>,
+    /// Whether the user went to a place that isn't open yet.
+    moved: Cell<bool>,
 }
 
 fn same(a: &Source, b: &Source) -> bool {
@@ -115,6 +117,7 @@ impl Sidebar {
             shown: RefCell::default(),
             quiet: Cell::new(false),
             moves: Cell::new(0),
+            moved: Cell::new(false),
         }
     }
 
@@ -143,7 +146,10 @@ impl Sidebar {
             let plain = !key.control_down() && !key.alt_down() && !key.shift_down();
             let enter = plain && matches!(code, Some(WXK_RETURN | WXK_NUMPAD_ENTER));
             let done = if on_tree && (enter || tab(key) == Some(true)) {
-                app.open_place();
+                // `Tab` on the way round leaves the page as it is.
+                if enter || bar.moved.get() {
+                    app.open_place();
+                }
                 app.focus_list();
                 true
             } else if on_tree && plain && code == Some(WXK_BACK) {
@@ -161,6 +167,10 @@ impl Sidebar {
 
     pub fn has_focus(&self) -> bool {
         crate::platform::has_focus_within(self.panel.get_handle())
+    }
+
+    pub fn on_tree(&self) -> bool {
+        self.tree.has_focus()
     }
 
     pub fn set_focus(&self) {
@@ -237,6 +247,7 @@ impl App {
     fn open_place_soon(self: &Rc<Self>) {
         let this = self.sidebar.moves.get() + 1;
         self.sidebar.moves.set(this);
+        self.sidebar.moved.set(true);
         let weak = Rc::downgrade(self);
         spawn_for(&self.frame, async move {
             sleep(SETTLE).await;
@@ -249,6 +260,7 @@ impl App {
     /// Opens the place the user is on in the tree, unless it's open.
     fn open_place(self: &Rc<Self>) {
         self.sidebar.moves.set(self.sidebar.moves.get() + 1);
+        self.sidebar.moved.set(false);
         let Some(place) = self.sidebar.selected() else {
             return;
         };

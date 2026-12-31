@@ -746,6 +746,44 @@ msgid_plural "{title}, {n} items"
 msgstr[0] "{title}, {n} item"
 msgstr[1] "{title}, {n} itens"
 
+#. The start screen and lists
+msgid "Nothing here"
+msgstr "Não há nada aqui"
+
+#. The start screen and lists
+msgid "Episodes"
+msgstr "Episódios"
+
+#. The start screen and lists
+msgid "{n} episode"
+msgid_plural "{n} episodes"
+msgstr[0] "{n} episódio"
+msgstr[1] "{n} episódios"
+
+#. The start screen and lists
+msgid "Kind"
+msgstr "Tipo"
+
+#. The start screen and lists
+msgid "Played"
+msgstr "Ouvido"
+
+#. The start screen and lists
+msgid "yes"
+msgstr "sim"
+
+#. The start screen and lists
+msgid "Now playing"
+msgstr "A tocar"
+
+#. The start screen and lists
+msgid "State"
+msgstr "Estado"
+
+#. The start screen and lists
+msgid "Group"
+msgstr "Grupo"
+
 #. Orders
 msgid "Original order"
 msgstr "Ordem original"
@@ -1055,14 +1093,6 @@ msgstr "Fila"
 #. The window and the connection
 msgid "Players"
 msgstr "Leitores"
-
-#. The window and the connection
-msgid "Queue:"
-msgstr "Fila:"
-
-#. The window and the connection
-msgid "Players:"
-msgstr "Leitores:"
 
 #. The window and the connection
 msgid "It didn't work"

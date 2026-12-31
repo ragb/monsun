@@ -7,7 +7,7 @@
 //! - Every command is in the menu bar with its key.
 //! - Nothing updates a control the user is on, unless it really changed.
 
-mod album;
+mod about;
 mod bar;
 mod choosers;
 pub(crate) mod commands;
@@ -15,6 +15,7 @@ mod dialogs;
 mod group;
 mod home;
 mod hotkeys;
+mod list;
 mod live;
 pub(crate) mod media;
 mod music;

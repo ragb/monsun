@@ -41,6 +41,16 @@ impl Detail {
             Self::Library => tr!("In the library"),
         }
     }
+
+    /// What it's called over a column.
+    pub fn heading(self) -> &'static str {
+        match self {
+            Self::Kind => tr!("Kind"),
+            Self::Number => tr!("Number"),
+            Self::Progress => tr!("Played"),
+            other => other.name(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -200,6 +210,73 @@ impl Rows {
         }
     }
 
+    /// The details `items` have, in the user's order: the columns of a table of them.
+    pub fn columns<'a>(&self, items: impl Iterator<Item = &'a Item>, mixed: bool) -> Vec<Detail> {
+        let shown = self.details.0.iter().filter(|c| c.shown);
+        let mut missing: Vec<Detail> = shown.map(|c| c.detail).collect();
+        let mut found = Vec::new();
+        for item in items {
+            missing.retain(|detail| {
+                let has = self.detail(*detail, item, mixed).is_some();
+                if has {
+                    found.push(*detail);
+                }
+                !has
+            });
+            if missing.is_empty() {
+                break;
+            }
+        }
+        let shown = self.details.0.iter().map(|c| c.detail);
+        shown.filter(|d| found.contains(d)).collect()
+    }
+
+    /// What `item` has in each of `columns`, after its name.
+    pub fn cells(&self, item: &Item, columns: &[Detail], mixed: bool) -> Vec<String> {
+        let mut title = item.title();
+        if !item.available {
+            title = format!("{title}, {}", tr!("unavailable"));
+        }
+        let detail = |detail: &Detail| {
+            let text = self.detail(*detail, item, mixed);
+            match detail {
+                // The heading says of what.
+                Detail::Number => text.and(item.track_number).map(|track| {
+                    match item.disc_number.filter(|disc| *disc > 1) {
+                        Some(disc) => format!("{disc}-{track}"),
+                        None => track.to_string(),
+                    }
+                }),
+                Detail::Favorite | Detail::Library => text.map(|_| tr!("yes").to_owned()),
+                _ => text,
+            }
+            .unwrap_or_default()
+        };
+        std::iter::once(title)
+            .chain(columns.iter().map(detail))
+            .collect()
+    }
+
+    pub fn queue_cells(&self, item: &QueueItem, columns: &[Detail]) -> Vec<String> {
+        let mut cells = match &item.media {
+            Some(media) => self.cells(media, columns, false),
+            None => {
+                let length = |column: &Detail| match (column, item.seconds) {
+                    (Detail::Length, Some(seconds)) => duration(seconds),
+                    _ => String::new(),
+                };
+                std::iter::once(item.name.clone())
+                    .chain(columns.iter().map(length))
+                    .collect()
+            }
+        };
+        let known = item.media.as_ref().is_some_and(|media| !media.available);
+        if !item.available && !known {
+            cells[0].push_str(&format!(", {}", tr!("unavailable")));
+        }
+        cells
+    }
+
     pub fn queue_item(&self, item: &QueueItem) -> String {
         let mut label = match &item.media {
             Some(media) => self.item(media, false),
@@ -247,6 +324,31 @@ mod tests {
         assert_eq!(
             rows.item(&track(), true),
             "So What (Live), Miles Davis, track, Kind of Blue, 9 min 5 sec, favorite"
+        );
+    }
+
+    #[test]
+    fn a_table_has_the_columns_its_tracks_need() {
+        let rows = Rows::default();
+        let columns = rows.columns([track()].iter(), false);
+        assert_eq!(
+            columns,
+            [
+                Detail::Artist,
+                Detail::Album,
+                Detail::Length,
+                Detail::Favorite
+            ]
+        );
+        assert_eq!(
+            rows.cells(&track(), &columns, false),
+            [
+                "So What (Live)",
+                "Miles Davis",
+                "Kind of Blue",
+                "9 min 5 sec",
+                "yes"
+            ]
         );
     }
 

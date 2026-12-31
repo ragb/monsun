@@ -1,4 +1,5 @@
-//! The start screen: music to go on with and recommendations, as covers under headings.
+//! Pages of covers under headings: the start screen, with music to go on with and
+//! recommendations, and others that show several kinds of things.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -11,7 +12,7 @@ use wxdragon::widgets::scrolled_window::ScrollBarConfig;
 use super::App;
 use super::commands as id;
 use super::group::{Move, tab};
-use super::music::{Over, append_item_commands, keys, starts_with};
+use super::music::{MusicPage, Over, append_item_commands, keys, starts_with};
 use super::pictures::blank;
 use crate::library::{self, Entry, Source};
 use crate::platform;
@@ -28,6 +29,9 @@ const SCROLL: i32 = 16;
 
 const GOING_ON: usize = 0;
 const DISCOVER: usize = 1;
+
+/// Where in the app a page of shelves is.
+pub type Which = fn(&MusicPage) -> &Home;
 
 struct Card {
     entry: Entry,
@@ -50,6 +54,7 @@ struct Section {
 }
 
 pub struct Home {
+    which: Which,
     pub panel: Panel,
     scroll: ScrolledWindow,
     content: Panel,
@@ -108,7 +113,13 @@ fn lowered(picture: &Bitmap, by: u32) -> Bitmap {
 
 impl Card {
     /// `mixed` says what kind of thing it is, where there are several.
-    fn new(parent: &Panel, entry: Entry, key: String, mixed: bool, app: &Rc<App>) -> Self {
+    fn new(
+        parent: &Panel,
+        (entry, key): (Entry, String),
+        mixed: bool,
+        which: Which,
+        app: &Rc<App>,
+    ) -> Self {
         let (title, detail) = match &entry {
             Entry::Item(item) => {
                 let mut detail = item.artist_names();
@@ -169,7 +180,7 @@ impl Card {
             let key = key.clone();
             move || {
                 let app = weak.upgrade()?;
-                app.music.home.at.replace(Some(key.clone()));
+                which(&app.music).at.replace(Some(key.clone()));
                 Some(app)
             }
         };
@@ -186,7 +197,7 @@ impl Card {
         button.on_mouse_right_up(move |_| {
             if let Some(app) = menu() {
                 button.set_focus();
-                app.card_menu(None);
+                app.card_menu(which(&app.music), None);
             }
         });
         Self { entry, key, button }
@@ -194,7 +205,7 @@ impl Card {
 }
 
 impl Shelf {
-    fn new(parent: &Panel, shelf: library::Shelf, app: &Rc<App>) -> Self {
+    fn new(parent: &Panel, shelf: library::Shelf, which: Which, app: &Rc<App>) -> Self {
         let panel = Panel::builder(parent).build();
         let gap = panel.from_dip_int(PADDING);
         let heading = StaticText::builder(&panel)
@@ -222,7 +233,10 @@ impl Shelf {
             .into_iter()
             .zip(names)
             // The same album is often on more than one shelf.
-            .map(|(entry, key)| Card::new(&grid, entry, format!("{title}/{key}"), mixed, app))
+            .map(|(entry, key)| {
+                let key = format!("{title}/{key}");
+                Card::new(&grid, (entry, key), mixed, which, app)
+            })
             .collect();
         let sizer = BoxSizer::builder(Orientation::Vertical).build();
         sizer.add(&heading, 0, SizerFlag::Expand | SizerFlag::All, gap);
@@ -244,7 +258,7 @@ impl Shelf {
 }
 
 impl Home {
-    pub fn new(parent: &Panel) -> Self {
+    pub fn new(parent: &Panel, which: Which) -> Self {
         let panel = Panel::builder(parent).build();
         let scroll = ScrolledWindow::builder(&panel)
             .with_style(ScrolledWindowStyle::VScroll)
@@ -271,6 +285,7 @@ impl Home {
         sizer.add(&scroll, 1, SizerFlag::Expand, 0);
         panel.set_sizer(sizer, true);
         Self {
+            which,
             panel,
             scroll,
             content,
@@ -284,13 +299,13 @@ impl Home {
         }
     }
 
-    pub fn bind(app: &Rc<App>) {
-        let home = &app.music.home;
+    pub fn bind(app: &Rc<App>, which: Which) {
+        let home = which(&app.music);
         let weak = Rc::downgrade(app);
         home.scroll.on_size(move |event| {
             event.skip(true);
             if let Some(app) = weak.upgrade() {
-                app.music.home.arrange(false);
+                which(&app.music).arrange(false);
             }
         });
         let weak = Rc::downgrade(app);
@@ -298,7 +313,7 @@ impl Home {
             let (Some(app), WindowEventData::Keyboard(key)) = (weak.upgrade(), &event) else {
                 return;
             };
-            event.skip(!app.home_key(key));
+            event.skip(!app.home_key(which(&app.music), key));
         });
     }
 
@@ -344,6 +359,30 @@ impl Home {
         }
     }
 
+    /// Scrolls to the card the user is on, or to the start.
+    fn reveal(&self) {
+        let cards = self.cards();
+        let Some(at) = self.index(&cards).filter(|at| *at > 0) else {
+            return self.scroll.scroll_coords(0, 0);
+        };
+        let top = |window: &dyn WxWidget| window.client_to_screen(Point::new(0, 0)).y;
+        let button = &cards[at].1;
+        let (y, height) = (top(button) - top(&self.scroll), button.get_size().height);
+        if y < 0 || y + height > self.scroll.get_client_size().height {
+            let from_start = top(button) - top(&self.content);
+            self.scroll.scroll_coords(0, from_start / SCROLL);
+        }
+    }
+
+    /// The card the user is on, or was last.
+    pub fn place(&self) -> Option<String> {
+        self.at.borrow().clone()
+    }
+
+    pub fn set_place(&self, place: Option<String>) {
+        self.at.replace(place);
+    }
+
     /// The next time, starts at the first card.
     pub fn forget_place(&self) {
         self.at.take();
@@ -364,7 +403,7 @@ impl Home {
         self.arrange(true);
     }
 
-    fn fill(&self, at: usize, shelves: Vec<library::Shelf>, app: &Rc<App>) {
+    pub fn fill(&self, at: usize, shelves: Vec<library::Shelf>, app: &Rc<App>) {
         let section = &self.sections[at];
         if *section.shown.borrow() == shelves {
             return;
@@ -374,7 +413,7 @@ impl Home {
         self.panel.freeze();
         let new: Vec<Shelf> = shelves
             .into_iter()
-            .map(|shelf| Shelf::new(&section.panel, shelf, app))
+            .map(|shelf| Shelf::new(&section.panel, shelf, self.which, app))
             .collect();
         if let Some(sizer) = section.panel.get_sizer() {
             for shelf in &new {
@@ -390,11 +429,18 @@ impl Home {
             shelf.panel.destroy();
         }
         self.arrange(true);
+        self.reveal();
         self.panel.thaw();
+        // While frozen, the scroll bar isn't drawn.
+        self.arrange(false);
     }
 
     /// Lays the cards out in the columns that fit. `anew` after they changed.
     fn arrange(&self, anew: bool) {
+        self.fit(anew, false);
+    }
+
+    fn fit(&self, anew: bool, again: bool) {
         let width = self.scroll.get_client_size().width;
         let card = self.panel.from_dip_int(COVER + 2 * PADDING + PADDING / 2);
         let columns = (width / card).max(1);
@@ -421,11 +467,18 @@ impl Home {
             y_pos: self.scroll.get_view_start().1,
             no_refresh: true,
         });
+        // The scroll bar takes some of the width when it comes, and gives it back when it goes.
+        if !again && self.scroll.get_client_size().width != width {
+            self.fit(false, true);
+        }
     }
 
-    fn say_empty(&self, text: &str) {
+    pub fn say_empty(&self, text: &str) {
         self.note.set_label(text);
         self.arrange(false);
+        // Without cards, wxWidgets puts the focus on the first panel.
+        let name = if self.note.is_shown() { text } else { "" };
+        platform::name(&self.sections[0].panel, name, false);
     }
 
     /// The next card that starts with what's being typed.
@@ -456,8 +509,7 @@ impl Home {
 
 impl App {
     /// A key on a card. Gives whether it did something.
-    fn home_key(self: &Rc<Self>, key: &wxdragon::event::KeyboardEvent) -> bool {
-        let home = &self.music.home;
+    fn home_key(self: &Rc<Self>, home: &Home, key: &wxdragon::event::KeyboardEvent) -> bool {
         if let Some(forward) = tab(key) {
             self.leave_page(forward);
             return true;
@@ -472,7 +524,7 @@ impl App {
         }
         let code = key.get_key_code().unwrap_or(0);
         if code == WXK_WINDOWS_MENU || (code == WXK_F10 && key.shift_down()) {
-            self.card_menu(Some(()));
+            self.card_menu(home, Some(()));
             return true;
         }
         if key.control_down() || key.alt_down() || key.shift_down() {
@@ -491,8 +543,7 @@ impl App {
     }
 
     /// What can be done with the card the user is on: under it, or at the mouse.
-    fn card_menu(self: &Rc<Self>, by_key: Option<()>) {
-        let home = &self.music.home;
+    fn card_menu(self: &Rc<Self>, home: &Home, by_key: Option<()>) {
         let Some(entry) = home.entry() else { return };
         let mut menu = Menu::builder().build();
         if entry.item().is_none_or(|item| item.kind.opens()) {
@@ -543,7 +594,7 @@ impl App {
         }
         home.recommended.set(Some(Instant::now()));
         self.work(
-            async move { library::discover(&client).await },
+            async move { library::discover(&client, false).await },
             move |app, shelves| match shelves {
                 // Read again only when they're old, so an answer from before is as good.
                 Ok(shelves) if app.is_connected() => {

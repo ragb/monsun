@@ -246,6 +246,8 @@ impl Item {
             .filter_map(|m| quality(m.get("audio_format")?))
             .max_by_key(|(rank, _)| *rank);
         let count = |key| v.get(key).and_then(Value::as_i64).filter(|n| *n > 0);
+        // A genre isn't something that plays, and the server says that none is available.
+        let genre = v.get("media_type").and_then(Value::as_str) == Some("genre");
         Some(Self {
             uri: text(v, "uri"),
             item_id: match v.get("item_id") {
@@ -270,7 +272,7 @@ impl Item {
             seconds: number(v, "duration").filter(|s| *s > 0.0),
             year: v.get("year").and_then(Value::as_i64).filter(|y| *y > 0),
             favorite: flag(v, "favorite"),
-            available: v.get("available").and_then(Value::as_bool).unwrap_or(true),
+            available: genre || v.get("available").and_then(Value::as_bool).unwrap_or(true),
             playable: v
                 .get("is_playable")
                 .and_then(Value::as_bool)

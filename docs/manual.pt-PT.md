@@ -105,10 +105,21 @@ que ouviu por último e recomendações do servidor e dos serviços de música.
 - Escreva o início de um nome para ir até ele.
 - Mostrar tudo, nas filas que acabam assim, abre tudo o que a fila tem.
 
-### Álbuns
+### Capas e tabelas
 
-Um álbum tem a capa, o artista e botões para o reproduzir, reproduzir por ordem aleatória, juntar aos favoritos e
-mais. `Tab` passa deles para as faixas.
+Os artistas, álbuns, playlists, estações de rádio, podcasts e audiolivros aparecem como capas. As faixas, os
+episódios, a fila e os leitores são tabelas, com uma coluna para cada detalhe. As setas andam por umas e por outras, e
+escrever o início de um nome vai até ele. No macOS são listas com uma linha para cada item.
+
+Os favoritos, as recomendações, a pesquisa de tudo e os géneros são como o ecrã inicial, com uma fila para cada tipo.
+
+### Artistas, álbuns, playlists e podcasts
+
+Cada um tem uma página com a imagem e botões para o reproduzir, reproduzir por ordem aleatória, juntar aos favoritos e
+mais. O que tem dentro vem por baixo, e `Tab` vai até lá.
+
+A página de um artista tem quatro separadores: Álbuns, Faixas mais populares, Todas as faixas e Artistas semelhantes.
+Prima `Tab` para chegar a eles, e as setas para a esquerda e para a direita para mudar.
 
 ### Abrir
 
@@ -199,6 +210,8 @@ em pausa. Quando para, as teclas voltam para os seus outros programas.
 - `Delete` retira-a.
 - `Alt+Seta para cima` e `Alt+Seta para baixo` mudam-na de lugar.
 - `Backspace` volta à sua música.
+
+Dois botões por cima guardam a fila como playlist e esvaziam-na. `Shift+Tab` vai até eles.
 
 O menu Fila tem também a ordem aleatória (`Ctrl+H`), a repetição, continuar com música semelhante no fim,
 guardar a fila como playlist e esvaziá-la.

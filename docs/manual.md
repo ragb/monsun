@@ -100,10 +100,21 @@ finished, what you played last, and recommendations from your server and music s
 - Type the start of a name to go to it.
 - Show all, where a row ends with it, opens everything it has.
 
-### Albums
+### Covers and tables
 
-An album has its cover, its artist and buttons to play it, shuffle it, make it a favorite and more. `Tab` goes from
-them to its tracks.
+Artists, albums, playlists, radio stations, podcasts and audiobooks are covers. Tracks, episodes, the queue and the
+players are tables, with a column for each detail. The arrows move through both, and typing the start of a name goes
+to it. On macOS they are lists with one line for each item.
+
+Favorites, recommendations, a search of everything and genres look like the start screen, with a row for each kind.
+
+### Artists, albums, playlists and podcasts
+
+Each has a page with its picture, and buttons to play it, shuffle it, make it a favorite and more. What's in it comes
+below, and `Tab` goes there.
+
+An artist's page has four tabs: Albums, Top tracks, All tracks and Similar artists. Press `Tab` to get to them, and the
+left and right arrows to change.
 
 ### Opening things
 
@@ -194,6 +205,8 @@ paused. When it stops, the keys go back to your other programs.
 - `Delete` removes it.
 - `Alt+Up` and `Alt+Down` move it.
 - `Backspace` goes back to your music.
+
+Two buttons above it save the queue as a playlist and clear it. `Shift+Tab` goes to them.
 
 The Queue menu also has shuffle (`Ctrl+H`), repeat, going on with similar music at the end, saving the
 queue as a playlist, and clearing it.

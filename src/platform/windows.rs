@@ -6,12 +6,13 @@ mod tray;
 
 use std::ffi::c_void;
 
-use windows_sys::Win32::Foundation::{HWND, LPARAM};
+use windows_sys::Win32::Foundation::{HWND, LPARAM, RECT};
 use windows_sys::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThreadId};
 use windows_sys::Win32::UI::Controls::{
-    LoadIconWithScaleDown, TB_BUTTONCOUNT, TB_GETHOTITEM, TB_SETHOTITEM,
+    LVIR_LABEL, LVM_GETITEMRECT, LVM_SETICONSPACING, LoadIconWithScaleDown, TB_BUTTONCOUNT,
+    TB_GETHOTITEM, TB_SETHOTITEM,
 };
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -137,6 +138,32 @@ pub fn focus_toolbar(toolbar: &ToolBar) -> bool {
         }
         GetFocus() == handle
     }
+}
+
+/// Whether wxWidgets' tables and icon views are the system's own, which screen readers know.
+pub const LIST_VIEWS: bool = true;
+
+/// Gives each item of an icon view this much room.
+pub fn space_icons(list: &ListCtrl, room: Size) {
+    let room = (room.width & 0xFFFF) | (room.height << 16);
+    // SAFETY: the handle is a live list view of this thread, and the message takes no pointers.
+    unsafe { SendMessageW(list.get_handle(), LVM_SETICONSPACING, 0, room as LPARAM) };
+}
+
+/// The lower left corner of the name of row `index`, where its menu goes.
+pub fn row_corner(list: &ListCtrl, index: usize) -> Option<Point> {
+    let mut area = RECT {
+        left: LVIR_LABEL as i32,
+        top: 0,
+        right: 0,
+        bottom: 0,
+    };
+    // SAFETY: the handle is a live list view of this thread, and `area` outlives the call.
+    let found = unsafe {
+        let area = std::ptr::from_mut(&mut area) as LPARAM;
+        SendMessageW(list.get_handle(), LVM_GETITEMRECT, index, area)
+    };
+    (found != 0).then(|| Point::new(area.left, area.bottom))
 }
 
 /// The name of a window, and whether it's a group.

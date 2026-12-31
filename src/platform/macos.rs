@@ -12,7 +12,7 @@ use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{MainThreadMarker, msg_send, sel};
 use objc2_app_kit::{NSApplication, NSPanel, NSView, NSWindow, NSWindowStyleMask};
 use objc2_foundation::{NSString, ns_string};
-use wxdragon::prelude::{Frame, ToolBar, WxWidget};
+use wxdragon::prelude::{Frame, ListCtrl, Point, Size, ToolBar, WxWidget};
 
 pub use hotkeys::GlobalHotkeys;
 pub use media::MediaControls;
@@ -53,6 +53,18 @@ pub fn has_focus_within(handle: *mut c_void) -> bool {
     responder
         .downcast_ref::<NSView>()
         .is_some_and(|focus| focus.isDescendantOf(view))
+}
+
+/// Whether wxWidgets' tables and icon views are the system's own, which screen readers know.
+/// Here it draws them itself, so other lists stand in for them.
+pub const LIST_VIEWS: bool = false;
+
+/// For icon views, which aren't used here.
+pub fn space_icons(_list: &ListCtrl, _room: Size) {}
+
+/// For tables and icon views, which aren't used here.
+pub fn row_corner(_list: &ListCtrl, _index: usize) -> Option<Point> {
+    None
 }
 
 /// Not there: on macOS `Control+F5` goes to the toolbar, as in every program.

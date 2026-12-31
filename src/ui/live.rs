@@ -229,6 +229,34 @@ impl Live {
     }
 
     /// A player as a row in the list of players.
+    /// The same as [`Self::describe`], in the columns of a table: name, state, what's playing,
+    /// volume, and who with.
+    pub fn cells(
+        &self,
+        player: &Player,
+        here: Option<&str>,
+        selected: Option<&str>,
+    ) -> Vec<String> {
+        let id = Some(player.id.as_str());
+        let mut name = vec![player.name.as_str()];
+        name.extend((id == here).then(|| tr!("this computer")));
+        name.extend((id == selected).then(|| tr!("controlled now")));
+        let off = player.can_power && player.powered == Some(false);
+        let state = if off { tr!("off") } else { player.state.word() };
+        let playing = player.now_playing();
+        let playing = playing.filter(|_| player.state != PlayState::Idle);
+        let mut volume: Vec<_> = player.volume.map(|v| format!("{v}%")).into_iter().collect();
+        volume.extend(player.muted.then(|| tr!("muted").to_owned()));
+        let with: Vec<_> = self.grouped_with(player).into_iter().collect();
+        vec![
+            name.join(", "),
+            state.to_owned(),
+            playing.unwrap_or_default(),
+            volume.join(", "),
+            with.join(", "),
+        ]
+    }
+
     pub fn describe(&self, player: &Player, here: Option<&str>, selected: Option<&str>) -> String {
         let mut parts = vec![player.name.clone()];
         if Some(player.id.as_str()) == here {

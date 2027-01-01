@@ -88,6 +88,7 @@ Um grupo de botões é uma única parada para o `Tab`. As setas andam dentro del
 
 Abaixo de tudo está a barra de status, com a conexão ou a última mensagem, e o que o reprodutor deste computador
 está fazendo. Se a conexão cair, uma mensagem acima da página diz por quê, com um botão para tentar de novo na hora.
+Quando outra coisa não dá certo, uma mensagem aparece ali por dez segundos e depois fica na barra de status.
 
 ### A barra lateral
 

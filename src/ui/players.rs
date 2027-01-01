@@ -181,7 +181,7 @@ impl App {
             .and_then(|p| ids.iter().position(|id| *id == p.id));
         match ids.get(current.map_or(0, |i| (i + 1) % ids.len())) {
             Some(next) => self.select_player(next, true),
-            None => self.report(tr!("No players")),
+            None => self.fail(tr!("No players")),
         }
     }
 
@@ -226,7 +226,7 @@ impl App {
 
     pub fn change_volume(self: &Rc<Self>, player: &Player, by: i16) {
         let Some(now) = player.shown_volume() else {
-            return self.report(&tr!("{name} has no volume control", name = player.name));
+            return self.fail(&tr!("{name} has no volume control", name = player.name));
         };
         let volume = (i16::from(now) + by).clamp(0, 100) as u8;
         self.set_volume(player, volume);
@@ -329,7 +329,7 @@ impl App {
 
     pub fn leave_group(self: &Rc<Self>, player: &Player) {
         if !self.live.borrow().can_leave(player) {
-            return self.report(&tr!("{name} is not in a group", name = player.name));
+            return self.fail(&tr!("{name} is not in a group", name = player.name));
         }
         let done = tr!("{name} left the group", name = player.name);
         self.send_saying(
@@ -407,7 +407,7 @@ impl App {
 
     pub fn transfer_dialog(self: &Rc<Self>, player: &Player) {
         let Some(from) = self.live.borrow().queue_of(player).map(|q| q.id.clone()) else {
-            return self.report(tr!("Nothing to move"));
+            return self.fail(tr!("Nothing to move"));
         };
         let here = self.here_id();
         let (targets, rows): (Vec<_>, Vec<_>) = {
@@ -418,7 +418,7 @@ impl App {
                 .unzip()
         };
         if rows.is_empty() {
-            return self.report(tr!("There is no other player"));
+            return self.fail(tr!("There is no other player"));
         }
         let Some(i) = one_of(
             &self.frame,
@@ -444,7 +444,7 @@ impl App {
                 .unzip()
         };
         if rows.is_empty() {
-            return self.report(tr!("No other player has music to bring here"));
+            return self.fail(tr!("No other player has music to bring here"));
         }
         let title = tr!("Bring the music to {name}", name = player.name);
         let Some(i) = one_of(
@@ -482,7 +482,7 @@ impl App {
             Ok(_) => app.speech.say(&done),
             Err(e) => {
                 tracing::warn!("{command}: {e}");
-                app.report(&format!("{failed}: {e}"));
+                app.fail(&format!("{failed}: {e}"));
             }
         });
     }

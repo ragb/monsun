@@ -88,7 +88,8 @@ Um grupo de botões é uma só paragem para o `Tab`. As setas andam dentro dele.
 
 Por baixo de tudo está a barra de estado, com a ligação ou a última mensagem, e o que o leitor deste computador
 está a fazer. Se a ligação se perder, uma mensagem por cima da página diz porquê, com um botão para tentar logo
-de novo.
+de novo. Quando outra coisa não resulta, aparece aí uma mensagem durante dez segundos, que depois fica na barra de
+estado.
 
 ### A barra lateral
 

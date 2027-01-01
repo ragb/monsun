@@ -831,7 +831,7 @@ impl App {
 
     fn open_in(self: &Rc<Self>, source: Source, query: Query, title: &str, how: Open) {
         let Some(client) = self.client() else {
-            return self.report(tr!("Not connected"));
+            return self.fail(tr!("Not connected"));
         };
         let opening = self.music.next_opening();
         self.status(&tr!("Loading {title}…", title));
@@ -848,7 +848,7 @@ impl App {
             }
             let listing = match listing {
                 Ok(listing) => listing,
-                Err(e) => return app.report(&tr!("Cannot open {title}: {e}", title, e)),
+                Err(e) => return app.fail(&tr!("Cannot open {title}: {e}", title, e)),
             };
             let select = match how {
                 Open::Again => Select::Keep,
@@ -967,7 +967,7 @@ impl App {
                 Ok(listing) => listing,
                 Err(e) => {
                     page.typed.take();
-                    return app.report(&tr!("Cannot read more: {e}", e));
+                    return app.fail(&tr!("Cannot read more: {e}", e));
                 }
             };
             let Some(mut view) = page.view.take() else {
@@ -1090,7 +1090,7 @@ impl App {
     pub fn start_filter(self: &Rc<Self>) {
         self.show_page(MUSIC);
         if !self.music.showing(Source::filters) {
-            return self.report(tr!("This list can't be filtered"));
+            return self.fail(tr!("This list can't be filtered"));
         }
         self.music.filter.set_focus();
         self.music.filter.select_all();
@@ -1223,7 +1223,7 @@ impl App {
         let Some((source, query, title)) =
             view.filter(|_| self.pages.open() == MUSIC && !orders.is_empty())
         else {
-            return self.report(tr!("This list can't be sorted"));
+            return self.fail(tr!("This list can't be sorted"));
         };
         let rows: Vec<_> = orders.iter().map(|o| o.label().to_owned()).collect();
         let now = orders.iter().position(|o| *o == query.order).unwrap_or(0);
@@ -1310,7 +1310,7 @@ impl App {
     /// queue what the user has set there for that kind of item.
     pub fn play_media(self: &Rc<Self>, item: &Item, option: Option<&str>, more: Value, name: &str) {
         let Some(player) = self.selected() else {
-            return self.report(tr!("No player to play it on"));
+            return self.fail(tr!("No player to play it on"));
         };
         let queue = {
             let live = self.live.borrow();
@@ -1335,14 +1335,14 @@ impl App {
     pub fn play_item(self: &Rc<Self>, option: Option<&str>, more: Value) {
         match self.item_meant() {
             Some(item) if item.playable => self.play_media(&item, option, more, &item.name),
-            Some(_) => self.report(tr!("It can't be played")),
-            None => self.report(tr!("Choose something to play first")),
+            Some(_) => self.fail(tr!("It can't be played")),
+            None => self.fail(tr!("Choose something to play first")),
         }
     }
 
     pub fn toggle_favorite(self: &Rc<Self>) {
         let Some(item) = self.item_meant() else {
-            return self.report(tr!("Choose an item first"));
+            return self.fail(tr!("Choose an item first"));
         };
         let favorite = !item.favorite;
         let done = if favorite {
@@ -1374,10 +1374,10 @@ impl App {
                 let item = match answer {
                     Ok(track) => Item::parse(&track)
                         .or_else(|| playing.clone().filter(|i| i.kind != MediaType::Radio)),
-                    Err(e) => return app.report(&tr!("Cannot read what's playing: {e}", e)),
+                    Err(e) => return app.fail(&tr!("Cannot read what's playing: {e}", e)),
                 };
                 let Some(item) = item else {
-                    return app.report(&match (playing, song) {
+                    return app.fail(&match (playing, song) {
                         (None, _) => tr!("Nothing playing").into(),
                         (_, Some(song)) => tr!("Cannot find {song} in your music services", song),
                         _ => tr!("The station doesn't say which song is playing").into(),
@@ -1397,11 +1397,9 @@ impl App {
                 app.ask(
                     "music/favorites/set_item",
                     json!({ "item": item.uri, "favorite": true }),
-                    move |app, answer| {
-                        app.report(&match answer {
-                            Ok(_) => tr!("Added to favorites: {name}", name),
-                            Err(e) => tr!("Cannot add it to favorites: {e}", e),
-                        });
+                    move |app, answer| match answer {
+                        Ok(_) => app.report(&tr!("Added to favorites: {name}", name)),
+                        Err(e) => app.fail(&tr!("Cannot add it to favorites: {e}", e)),
                     },
                 );
             },
@@ -1410,7 +1408,7 @@ impl App {
 
     pub fn toggle_library(self: &Rc<Self>) {
         let Some(item) = self.item_meant() else {
-            return self.report(tr!("Choose an item first"));
+            return self.fail(tr!("Choose an item first"));
         };
         if !item.in_library() {
             return self.change(
@@ -1449,16 +1447,16 @@ impl App {
                 app.report(done);
                 app.refresh_music();
             }
-            Err(e) => app.report(&tr!("It didn't work: {e}", e)),
+            Err(e) => app.fail(&tr!("It didn't work: {e}", e)),
         });
     }
 
     pub fn add_to_playlist(self: &Rc<Self>) {
         let Some(item) = self.item_meant() else {
-            return self.report(tr!("Choose a track first"));
+            return self.fail(tr!("Choose a track first"));
         };
         if item.kind != MediaType::Track {
-            return self.report(tr!("Only tracks can be added to playlists"));
+            return self.fail(tr!("Only tracks can be added to playlists"));
         }
         self.ask(
             "music/playlists/library_items",
@@ -1469,7 +1467,7 @@ impl App {
                         .into_iter()
                         .filter(|p| p.editable)
                         .collect::<Vec<_>>(),
-                    Err(e) => return app.report(&tr!("Cannot read your playlists: {e}", e)),
+                    Err(e) => return app.fail(&tr!("Cannot read your playlists: {e}", e)),
                 };
                 let mut rows = vec![tr!("New playlist…").to_owned()];
                 rows.extend(playlists.iter().map(Item::title));
@@ -1500,8 +1498,8 @@ impl App {
                     json!({ "name": name }),
                     move |app, answer| match answer.map(|p| Item::parse(&p)) {
                         Ok(Some(playlist)) => add(app, &playlist),
-                        Ok(None) => app.report(tr!("Cannot make the playlist")),
-                        Err(e) => app.report(&tr!("Cannot make the playlist: {e}", e)),
+                        Ok(None) => app.fail(tr!("Cannot make the playlist")),
+                        Err(e) => app.fail(&tr!("Cannot make the playlist: {e}", e)),
                     },
                 );
             },
@@ -1511,13 +1509,13 @@ impl App {
     pub fn remove_from_playlist(self: &Rc<Self>) {
         let (Some(playlist), Some(item)) = (self.music.editable_playlist(), self.item_meant())
         else {
-            return self.report(tr!("Open one of your playlists and choose a track first"));
+            return self.fail(tr!("Open one of your playlists and choose a track first"));
         };
         if self.music.moving.borrow().is_some() {
-            return self.report(tr!("The last move isn't done yet"));
+            return self.fail(tr!("The last move isn't done yet"));
         }
         let Some(position) = item.position else {
-            return self.report(tr!("Its place in the playlist is not known"));
+            return self.fail(tr!("Its place in the playlist is not known"));
         };
         let question = tr!(
             "Remove \"{name}\" from \"{playlist}\"?",
@@ -1545,11 +1543,11 @@ impl App {
         let playlist = match can {
             Some((Some(playlist), true)) if self.pages.open() == MUSIC => playlist,
             Some((Some(_), false)) => {
-                return self.report(tr!(
+                return self.fail(tr!(
                     "Tracks can only be moved in the playlist's own order, with no filter"
                 ));
             }
-            _ => return self.report(tr!("Tracks can only be moved in your own playlists")),
+            _ => return self.fail(tr!("Tracks can only be moved in your own playlists")),
         };
         let Some(index) = page.list.selected_index() else {
             return;
@@ -1563,7 +1561,7 @@ impl App {
             .as_ref()
             .is_some_and(|m| m.uri != item.uri || Some(m.to) != item.position)
         {
-            return self.report(tr!("The last move isn't done yet"));
+            return self.fail(tr!("The last move isn't done yet"));
         }
         // Shown right away: some music services take seconds.
         let moved = {
@@ -1587,7 +1585,7 @@ impl App {
             })
         };
         let Some((from, to)) = moved else {
-            return self.speech.say(tr!("Cannot move further"));
+            return self.cannot_move();
         };
         page.reword();
         self.speech.say(&tr!("Moved to {place}", place = to));
@@ -1636,7 +1634,7 @@ impl App {
         drop(moving);
         let Some(client) = self.client() else {
             self.music.moving.take();
-            return self.report(tr!("Not connected"));
+            return self.fail(tr!("Not connected"));
         };
         let work = async move {
             client
@@ -1663,7 +1661,7 @@ impl App {
                     })
             });
             if let Err(e) = &answer {
-                app.report(&tr!("Cannot move it: {e}", e));
+                app.fail(&tr!("Cannot move it: {e}", e));
             }
             if stale || answer.is_err() {
                 app.refresh_music();
@@ -1676,7 +1674,7 @@ impl App {
             .item_meant()
             .filter(|i| i.is_own_playlist() && i.editable)
         else {
-            return self.report(tr!("Only playlists made in Music Assistant can be renamed"));
+            return self.fail(tr!("Only playlists made in Music Assistant can be renamed"));
         };
         let dialog = TextEntryDialog::builder(
             &self.frame,
@@ -1708,15 +1706,15 @@ impl App {
                         json!({ "item_id": item.item_id, "update": playlist, "overwrite": true });
                     app.change("music/playlists/update", args, tr!("Renamed"));
                 }
-                Ok(_) => app.report(tr!("The playlist is not there any more")),
-                Err(e) => app.report(&tr!("Cannot rename it: {e}", e)),
+                Ok(_) => app.fail(tr!("The playlist is not there any more")),
+                Err(e) => app.fail(&tr!("Cannot rename it: {e}", e)),
             },
         );
     }
 
     pub fn toggle_played(self: &Rc<Self>) {
         let Some(item) = self.item_meant().filter(Item::is_spoken) else {
-            return self.report(tr!(
+            return self.fail(tr!(
                 "Only podcast episodes and audiobooks can be marked as played"
             ));
         };
@@ -1737,7 +1735,7 @@ impl App {
                 kind: MediaType::Artist,
                 ..artist
             }),
-            None => self.report(tr!("It has no artist")),
+            None => self.fail(tr!("It has no artist")),
         }
     }
 
@@ -1747,13 +1745,13 @@ impl App {
                 kind: MediaType::Album,
                 ..*album
             }),
-            None => self.report(tr!("It has no album")),
+            None => self.fail(tr!("It has no album")),
         }
     }
 
     pub fn show_similar(self: &Rc<Self>) {
         let Some(item) = self.item_meant().filter(|i| i.kind == MediaType::Track) else {
-            return self.report(tr!("Choose a track first"));
+            return self.fail(tr!("Choose a track first"));
         };
         let title = tr!("Similar to {name}", name = item.name);
         let source = Source::SimilarTracks(Box::new(item));

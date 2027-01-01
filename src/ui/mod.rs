@@ -108,6 +108,8 @@ pub fn run(instance: Instance, hidden: bool) -> Result<()> {
     .map_err(|e| anyhow!("cannot start the window: {e}"))
 }
 
+/// How long what didn't work stays over the page.
+const FAILURE_SHOWN: Duration = Duration::from_secs(10);
 /// How long a start in the notification area waits for the icon before showing the window instead.
 const TRAY_WAIT: Duration = Duration::from_secs(60);
 
@@ -155,6 +157,10 @@ pub struct App {
     toolbar: ToolBar,
     /// Says that the connection is gone, while it is.
     warning: InfoBar,
+    /// Shows what didn't work, for a while.
+    failure: InfoBar,
+    /// Counts the failures, so the time of one doesn't end the next.
+    failures: Cell<u64>,
     sidebar: Sidebar,
     visibility: Rc<Visibility>,
     pages: Pages,
@@ -247,6 +253,7 @@ impl App {
         let holder = Panel::builder(&split).build();
         let warning = InfoBar::builder(&holder).build();
         warning.add_button(id::RECONNECT, tr!("Reconnect now"));
+        let failure = InfoBar::builder(&holder).build();
         let music = MusicPage::new(&holder, Rc::clone(&rows));
         let queue = QueuePage::new(&holder, Rc::clone(&rows));
         let players = PlayersPage::new(&holder);
@@ -261,6 +268,7 @@ impl App {
         let speech = Speech::new(StaticText::builder(&panel).with_label("").build());
         let sizer = BoxSizer::builder(Orientation::Vertical).build();
         sizer.add(&warning, 0, SizerFlag::Expand, 0);
+        sizer.add(&failure, 0, SizerFlag::Expand, 0);
         for page in &pages.panels {
             sizer.add(page, 1, SizerFlag::Expand, 0);
         }
@@ -284,6 +292,8 @@ impl App {
             frame,
             toolbar,
             warning,
+            failure,
+            failures: Cell::new(0),
             sidebar,
             pages,
             music,
@@ -346,6 +356,13 @@ impl App {
             event.skip(false);
             if let Some(app) = weak.upgrade() {
                 app.command(id::RECONNECT);
+            }
+        });
+        let weak = Rc::downgrade(self);
+        self.failure.on_button(move |event| {
+            event.skip(false);
+            if let Some(app) = weak.upgrade() {
+                app.hide_failure();
             }
         });
         let weak = Rc::downgrade(self);
@@ -538,6 +555,44 @@ impl App {
         self.speech.say_after(text);
     }
 
+    /// Shows over the page what didn't work, for a while, and says it. The status bar keeps it.
+    fn fail(self: &Rc<Self>, text: &str) {
+        self.report(text);
+        self.show_failure(text);
+    }
+
+    fn show_failure(self: &Rc<Self>, text: &str) {
+        let this = self.failures.get() + 1;
+        self.failures.set(this);
+        // What's wrong with the connection says enough.
+        if self.warning.is_shown() {
+            return;
+        }
+        let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        self.failure.show_message(&text, InfoBarStyle::Error);
+        let weak = Rc::downgrade(self);
+        spawn_for(&self.frame, async move {
+            sleep(FAILURE_SHOWN).await;
+            // Not from under a user who went to it.
+            if let Some(app) = weak.upgrade()
+                && app.failures.get() == this
+                && !platform::has_focus_within(app.failure.get_handle())
+            {
+                app.hide_failure();
+            }
+        });
+    }
+
+    fn hide_failure(&self) {
+        if !self.failure.is_shown() {
+            return;
+        }
+        if platform::has_focus_within(self.failure.get_handle()) {
+            self.focus_list();
+        }
+        self.failure.dismiss();
+    }
+
     /// Asks about something in the open list, and goes back to it.
     fn confirm(&self, question: impl std::fmt::Display, title: &str) -> bool {
         let yes = dialogs::confirm(&self.frame, question, title);
@@ -577,7 +632,7 @@ impl App {
         done: impl FnOnce(&Rc<Self>, Result<Value, ApiError>) + 'static,
     ) {
         let Some(client) = self.client() else {
-            return self.report(tr!("Not connected"));
+            return self.fail(tr!("Not connected"));
         };
         self.work(async move { client.call(command, args).await }, done);
     }
@@ -587,7 +642,7 @@ impl App {
         self.ask(command, args, move |app, answer| {
             if let Err(e) = answer {
                 tracing::warn!("{command}: {e}");
-                app.report(&format!("{failed}: {e}"));
+                app.fail(&format!("{failed}: {e}"));
             }
         });
     }
@@ -632,7 +687,7 @@ impl App {
 
     fn sign_out(self: &Rc<Self>) {
         if self.account.borrow().is_none() {
-            return self.report(tr!("Not signed in"));
+            return self.fail(tr!("Not signed in"));
         }
         let question = tr!(
             "Sign out of Music Assistant? This computer stops being a player until you sign in again."
@@ -688,6 +743,7 @@ impl App {
             Some(problem) => {
                 // Windows' own words for it can be on more than one line.
                 let problem = problem.split_whitespace().collect::<Vec<_>>().join(" ");
+                self.hide_failure();
                 self.warning.show_message(&problem, InfoBarStyle::Warning);
             }
             None if self.warning.is_shown() => {
@@ -765,7 +821,7 @@ impl App {
                     }
                     Err(e) => {
                         app.early_events.take();
-                        app.report(&tr!("Cannot read the players: {e}", e));
+                        app.fail(&tr!("Cannot read the players: {e}", e));
                     }
                 });
             }
@@ -783,7 +839,7 @@ impl App {
             }
             Update::SignInExpired => {
                 self.disconnect();
-                self.report(tr!(
+                self.fail(tr!(
                     "The sign-in has expired. Sign in again from the File menu."
                 ));
                 if self.frame.is_shown() && !platform::dialogs_open() {
@@ -1220,7 +1276,7 @@ impl App {
             ),
             _ => match self.player_meant() {
                 Some(player) => self.player_command(command, &player),
-                None => self.report(if self.is_connected() {
+                None => self.fail(if self.is_connected() {
                     tr!("No players")
                 } else {
                     tr!("Not connected")

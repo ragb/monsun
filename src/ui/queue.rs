@@ -275,7 +275,7 @@ impl App {
         failed: &'static str,
     ) {
         let Some(queue) = self.queue_id() else {
-            return self.report(tr!("The selected player has no queue"));
+            return self.fail(tr!("The selected player has no queue"));
         };
         let mut args = json!({ "queue_id": queue });
         if let (Some(args), Value::Object(more)) = (args.as_object_mut(), more) {
@@ -288,20 +288,27 @@ impl App {
         let Some(item) = self.queue.selected() else {
             return;
         };
+        let index = self.queue.list.selected_index().unwrap_or(0);
+        let last = self.queue.list.len().saturating_sub(1);
+        let place = index.saturating_add_signed(by as isize).min(last);
+        if place == index {
+            return self.cannot_move();
+        }
         self.queue_command(
             "player_queues/move_item",
             json!({ "queue_item_id": item.id, "pos_shift": by }),
             tr!("Cannot move it"),
         );
         // The row keeps the focus as it moves, so nothing would be said.
-        let index = self.queue.list.selected_index().unwrap_or(0);
-        let last = self.queue.list.len().saturating_sub(1);
-        let place = index.saturating_add_signed(by as isize).min(last);
-        self.speech.say(&if place == index {
-            tr!("Cannot move further").into()
-        } else {
-            tr!("Moved to {place}", place = place + 1)
-        });
+        self.speech.say(&tr!("Moved to {place}", place = place + 1));
+    }
+
+    /// The row is at the end it was to be moved to.
+    pub fn cannot_move(&self) {
+        let text = tr!("Cannot move further");
+        self.status(text);
+        // At once, as the key may be held down.
+        self.speech.say(text);
     }
 
     pub fn remove_queue_item(self: &Rc<Self>) {
@@ -333,7 +340,7 @@ impl App {
             .queue_id()
             .and_then(|q| self.live.borrow().queues.get(&q).cloned());
         let Some(queue) = queue.filter(|q| q.current.as_ref().is_some_and(Item::is_spoken)) else {
-            return self.report(tr!(
+            return self.fail(tr!(
                 "Only podcasts and audiobooks can play faster or slower"
             ));
         };
@@ -408,10 +415,10 @@ impl App {
 
     pub fn toggle_crossfade(self: &Rc<Self>) {
         let Some((on, can)) = self.with_queue(|q| (!q.crossfade, q.can_crossfade)) else {
-            return self.report(tr!("The selected player has no queue"));
+            return self.fail(tr!("The selected player has no queue"));
         };
         if on && !can {
-            return self.report(tr!("This player cannot crossfade the way it plays now"));
+            return self.fail(tr!("This player cannot crossfade the way it plays now"));
         }
         self.queue_command(
             "player_queues/crossfade",
@@ -429,13 +436,13 @@ impl App {
     /// players, and only for those who may change the server's settings: others aren't asked.
     pub fn crossfade_settings(self: &Rc<Self>) {
         let Some((queue, name)) = self.with_queue(|q| (q.id.clone(), q.name.clone())) else {
-            return self.report(tr!("The selected player has no queue"));
+            return self.fail(tr!("The selected player has no queue"));
         };
         let args = json!({ "queue_id": queue });
         self.ask("config/player_queues/get", args, move |app, own| {
             let own = match own {
                 Ok(own) => own,
-                Err(e) => return app.report(&tr!("Cannot read the crossfade settings: {e}", e)),
+                Err(e) => return app.fail(&tr!("Cannot read the crossfade settings: {e}", e)),
             };
             let args = json!({ "domain": "player_queues" });
             app.ask("config/core/get", args, move |app, all| {
@@ -451,7 +458,7 @@ impl App {
     fn edit_crossfade(self: &Rc<Self>, queue: &str, name: &str, own: &Value, all: &Value) {
         let fades = Fade::choices(own);
         let (Some(fade), false) = (Fade::parse(own), fades.is_empty()) else {
-            return self.report(tr!("This server has no crossfade settings"));
+            return self.fail(tr!("This server has no crossfade settings"));
         };
         let length = FadeLength::parse(all);
         let Some(chosen) = crossfade(&self.frame, name, &fades, fade, Fade::parse(all), length)

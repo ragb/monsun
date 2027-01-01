@@ -1,17 +1,23 @@
 //! Now Playing and its commands: media keys, headset buttons, Control Center and the lock screen.
 
+use std::cell::RefCell;
 use std::ptr::NonNull;
+use std::sync::Arc;
 
 use block2::RcBlock;
+use objc2::AnyThread;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
-use objc2_foundation::{NSDictionary, NSNumber, NSString};
+use objc2_app_kit::NSImage;
+use objc2_core_foundation::CGSize;
+use objc2_foundation::{NSData, NSDictionary, NSNumber, NSString};
 use objc2_media_player::{
-    MPChangePlaybackPositionCommandEvent, MPMediaItemPropertyAlbumTitle, MPMediaItemPropertyArtist,
-    MPMediaItemPropertyPlaybackDuration, MPMediaItemPropertyTitle, MPNowPlayingInfoCenter,
-    MPNowPlayingInfoPropertyDefaultPlaybackRate, MPNowPlayingInfoPropertyElapsedPlaybackTime,
-    MPNowPlayingInfoPropertyPlaybackRate, MPNowPlayingPlaybackState, MPRemoteCommand,
-    MPRemoteCommandCenter, MPRemoteCommandEvent, MPRemoteCommandHandlerStatus,
+    MPChangePlaybackPositionCommandEvent, MPMediaItemArtwork, MPMediaItemPropertyAlbumTitle,
+    MPMediaItemPropertyArtist, MPMediaItemPropertyArtwork, MPMediaItemPropertyPlaybackDuration,
+    MPMediaItemPropertyTitle, MPNowPlayingInfoCenter, MPNowPlayingInfoPropertyDefaultPlaybackRate,
+    MPNowPlayingInfoPropertyElapsedPlaybackTime, MPNowPlayingInfoPropertyPlaybackRate,
+    MPNowPlayingPlaybackState, MPRemoteCommand, MPRemoteCommandCenter, MPRemoteCommandEvent,
+    MPRemoteCommandHandlerStatus,
 };
 use wxdragon::prelude::Frame;
 
@@ -21,6 +27,23 @@ use crate::ui::media::{Button, Media};
 pub struct MediaControls {
     /// Each command, with what undoes its handler.
     commands: Vec<(Retained<MPRemoteCommand>, Retained<AnyObject>)>,
+    /// The cover they show: its file, and what the system takes.
+    cover: RefCell<Option<(Arc<[u8]>, Option<Retained<MPMediaItemArtwork>>)>>,
+}
+
+fn artwork(data: &[u8]) -> Option<Retained<MPMediaItemArtwork>> {
+    let image = NSImage::initWithData(NSImage::alloc(), &NSData::with_bytes(data))?;
+    let size = image.size();
+    // The block has the picture for as long as the system may ask for it.
+    let give = RcBlock::new(move |_: CGSize| NonNull::from(&*image));
+    // SAFETY: the block gives a valid picture, which it keeps alive.
+    Some(unsafe {
+        MPMediaItemArtwork::initWithBoundsSize_requestHandler(
+            MPMediaItemArtwork::alloc(),
+            size,
+            &give,
+        )
+    })
 }
 
 impl MediaControls {
@@ -64,7 +87,10 @@ impl MediaControls {
             let target = command.addTargetWithHandler(&handler);
             commands.push((command, target));
         }
-        Some(Self { commands })
+        Some(Self {
+            commands,
+            cover: RefCell::default(),
+        })
     }
 
     pub fn show(&self, media: &Media) {
@@ -75,6 +101,11 @@ impl MediaControls {
         let speed = NSNumber::new_f64(media.speed);
         let rate = NSNumber::new_f64(if media.playing { media.speed } else { 0.0 });
         let seconds = media.seconds.map(NSNumber::new_f64);
+        let mut cover = self.cover.borrow_mut();
+        if cover.as_ref().map(|(data, _)| data) != media.cover.as_ref() {
+            *cover = (media.cover.clone()).map(|data| (data.clone(), artwork(&data)));
+        }
+        let cover = cover.as_ref().and_then(|(_, artwork)| artwork.as_ref());
         // SAFETY: the keys are constants of the framework, each with the kind of value it takes.
         unsafe {
             let mut keys: Vec<&NSString> = vec![
@@ -90,6 +121,10 @@ impl MediaControls {
             if let Some(seconds) = &seconds {
                 keys.push(MPMediaItemPropertyPlaybackDuration);
                 values.push(seconds);
+            }
+            if let Some(cover) = cover {
+                keys.push(MPMediaItemPropertyArtwork);
+                values.push(cover);
             }
             let info = NSDictionary::from_slices(&keys, &values);
             let center = MPNowPlayingInfoCenter::defaultCenter();

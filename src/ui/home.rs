@@ -13,7 +13,7 @@ use super::App;
 use super::commands as id;
 use super::group::{Move, tab};
 use super::music::{MusicPage, Over, append_item_commands, keys, starts_with};
-use super::pictures::blank;
+use super::pictures::{self, blank};
 use crate::library::{self, Entry, Source};
 use crate::platform;
 
@@ -132,13 +132,18 @@ pub fn card_text(window: &impl WxWidget, title: &str, detail: &str) -> (String, 
 /// How big a card is, with room for three lines so that all are the same.
 pub fn card_size(window: &impl WxWidget) -> Size {
     let (cover, padding) = (window.from_dip_int(COVER), window.from_dip_int(PADDING));
+    let picture = if pictures::shown() {
+        cover + padding
+    } else {
+        0
+    };
     let dc = ClientDC::new(window);
     if let Some(font) = window.get_font() {
         dc.set_font(&font);
     }
     Size::new(
         cover + 2 * padding,
-        cover + 3 * dc.get_char_height() + 3 * padding,
+        picture + 3 * dc.get_char_height() + 2 * padding,
     )
 }
 
@@ -181,7 +186,9 @@ impl Card {
         button.set_min_size(size);
         let show = move |cover: &Bitmap| show_cover(button, cover);
         let cover = parent.from_dip_int(COVER);
-        show(&blank(cover as u32));
+        if pictures::shown() {
+            show(&blank(cover as u32));
+        }
         if cut {
             let full = if detail.is_empty() {
                 title

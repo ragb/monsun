@@ -109,7 +109,7 @@ que ouviu por último e recomendações do servidor e dos serviços de música.
 ### Capas e tabelas
 
 Os artistas, álbuns, playlists, estações de rádio, podcasts e audiolivros aparecem como capas. As faixas, os
-episódios, a fila e os leitores são tabelas, com uma coluna para cada detalhe. As setas andam por umas e por outras, e
+episódios, a fila e os leitores são tabelas, com uma coluna para cada detalhe. No Windows, cada linha das tabelas tem uma capa pequena. As setas andam por umas e por outras, e
 escrever o início de um nome vai até ele.
 
 Os favoritos, as recomendações, a pesquisa de tudo e os géneros são como o ecrã inicial, com uma fila para cada tipo.
@@ -317,6 +317,7 @@ Se outro programa já usar uma tecla, o Monsun diz-lhe qual.
 - arrancar com o computador, oculto na área de notificação
 - continuar aí quando a janela é fechada ou minimizada
 - dizer cada nova faixa no leitor que controla
+- mostrar capas e fotografias. Sem elas, as listas são todas tabelas. Muda da próxima vez que iniciar o Monsun
 - quanto muda cada toque nas teclas de volume, e quanto se avança ou recua
 
 **Detalhes dos itens**

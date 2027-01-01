@@ -104,7 +104,7 @@ finished, what you played last, and recommendations from your server and music s
 ### Covers and tables
 
 Artists, albums, playlists, radio stations, podcasts and audiobooks are covers. Tracks, episodes, the queue and the
-players are tables, with a column for each detail. The arrows move through both, and typing the start of a name goes
+players are tables, with a column for each detail. On Windows, tables have a small cover in each row. The arrows move through both, and typing the start of a name goes
 to it.
 
 Favorites, recommendations, a search of everything and genres look like the start screen, with a row for each kind.
@@ -312,6 +312,7 @@ If another program already uses a key, Monsun tells you which.
 - start with the computer, hidden in the notification area
 - keep running there when the window is closed or minimized
 - say each new track on the player you control
+- show covers and photos. Without them, everything in lists is in tables. It changes the next time you start Monsun
 - how much each press of the volume keys changes, and how far skipping goes
 
 **Item details**

@@ -12,7 +12,7 @@ use super::App;
 use super::commands as id;
 use super::group::Move;
 use super::music::{Open, Over, append_item_commands};
-use super::pictures::{Icon, blank, icon};
+use super::pictures::{self, Icon, blank, icon};
 use crate::i18n::Marked;
 use crate::library::{Listing, Source};
 use crate::model::{Item, MediaType};
@@ -172,7 +172,7 @@ impl About {
 
     /// Leaves the cover out of a page of `height` where the rows need the room.
     fn fit(&self, height: i32) {
-        let roomy = height >= self.panel.from_dip_int(ROOM);
+        let roomy = pictures::shown() && height >= self.panel.from_dip_int(ROOM);
         if self.cover.is_shown() != roomy {
             self.cover.show(roomy);
             self.panel.layout();

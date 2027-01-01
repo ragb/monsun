@@ -71,6 +71,7 @@ impl QueuePage {
             });
         }
         let list = &app.queue.list;
+        list.show_pictures(app);
         let weak = Rc::downgrade(app);
         list.on_key_down(move |event| {
             let (Some(app), WindowEventData::Keyboard(key)) = (weak.upgrade(), event) else {
@@ -161,7 +162,7 @@ impl QueuePage {
                 key: item.id.clone(),
                 label: playing(wording.queue_item(item)),
                 cells,
-                image: None,
+                image: item.image.clone(),
             }
         });
         let rows = rows.collect();

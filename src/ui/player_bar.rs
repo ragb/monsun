@@ -12,7 +12,7 @@ use super::App;
 use super::bar::{self, NowPlaying};
 use super::commands as id;
 use super::group::{Move, tab};
-use super::pictures::{Icon, blank, icon};
+use super::pictures::{self, Icon, blank, icon};
 use crate::model::{PlayState, Repeat};
 use crate::platform;
 
@@ -50,6 +50,7 @@ impl PlayerBar {
             .with_bitmap(Some(blank(side as u32)))
             .with_size(Size::new(side, side))
             .build();
+        cover.show(pictures::shown());
         let now = NowPlaying::new(&panel);
         let button = |text: &str, glyph| {
             let button = Button::builder(&panel).with_label(text).build();

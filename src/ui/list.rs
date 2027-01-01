@@ -11,14 +11,19 @@ use quiet_list::{QuietList, Select};
 use wxdragon::prelude::*;
 use wxdragon::widgets::list_ctrl::image_list_type;
 
+use super::App;
 use super::covers::{Covers, Did};
 use super::group::Move;
 use super::music::starts_with;
-use super::pictures::blank;
+use super::pictures::{self, blank};
 use crate::platform;
 
 /// How wide covers are, in unscaled pixels.
 const COVER: i32 = 112;
+/// How wide the pictures in a table are.
+const SMALL: i32 = 32;
+/// How many of those are kept before a list that starts over starts them over too.
+const SMALL_KEPT: usize = 500;
 /// Room between covers, for the names under them too.
 const APART: (i32, i32) = (40, 56);
 /// A space this soon after a letter is part of a name being typed.
@@ -84,7 +89,7 @@ struct Inner {
     covers: (Part, CoverView),
     /// What the table or the covers show. The lines keep their own.
     rows: RefCell<Vec<Row>>,
-    /// Where each picture is among those the covers have.
+    /// Where each picture is among those the table or the covers have.
     pictures: RefCell<HashMap<String, i32>>,
     /// Counts the sets of pictures, so that one on its way doesn't end up in another.
     sets: Cell<u64>,
@@ -284,24 +289,40 @@ impl Inner {
         true
     }
 
-    /// Starts the covers' pictures anew, with only the one for those without.
-    fn clear_pictures(&self) {
-        let CoverView::Icons(control) = self.covers.1 else {
-            return;
+    /// The list view that's shown, if it has pictures: how wide they are, and which of its two
+    /// sets they're in.
+    fn pictured(&self) -> Option<(ListCtrl, i32, i32)> {
+        let Shown::List(control) = self.shown() else {
+            return None;
         };
-        let side = control.from_dip_int(COVER);
-        let pictures = ImageList::new(side, side, false, 1);
-        pictures.add_bitmap(&blank(side as u32));
-        control.set_image_list(pictures, image_list_type::NORMAL);
+        let (side, kind) = if *self.look.borrow() == Look::Covers {
+            (COVER, image_list_type::NORMAL)
+        } else {
+            (SMALL, image_list_type::SMALL)
+        };
+        pictures::shown().then(|| (control, control.from_dip_int(side), kind))
+    }
+
+    /// Starts the pictures anew, with only the one for rows without.
+    fn clear_pictures(&self) {
         self.pictures.borrow_mut().clear();
         self.sets.set(self.sets.get() + 1);
+        let Some((control, side, kind)) = self.pictured() else {
+            return;
+        };
+        let pictures = ImageList::new(side, side, false, 1);
+        pictures.add_bitmap(&blank(side as u32));
+        control.set_image_list(pictures, kind);
+        if kind == image_list_type::SMALL {
+            return;
+        }
         let apart = (control.from_dip_int(APART.0), control.from_dip_int(APART.1));
         platform::space_icons(&control, Size::new(side + apart.0, side + apart.1));
     }
 
     /// Has the picture of row `index` shown, once it's there.
     fn ask_picture(self: &Rc<Self>, index: usize) {
-        let CoverView::Icons(control) = self.covers.1 else {
+        let Some((control, side, kind)) = self.pictured() else {
             return;
         };
         let Some(image) = self.rows.borrow()[index].image.clone() else {
@@ -321,32 +342,27 @@ impl Inner {
             let Some(list) = weak.upgrade().filter(|list| list.sets.get() == set) else {
                 return;
             };
-            let CoverView::Icons(control) = list.covers.1 else {
-                return;
-            };
             let place = control
-                .get_image_list(image_list_type::NORMAL)
+                .get_image_list(kind)
                 .map_or(-1, |pictures| pictures.add_bitmap(cover));
             if place < 0 {
                 return;
             }
             list.pictures.borrow_mut().insert(name.clone(), place);
-            // Only while they are the covers' rows.
-            if *list.look.borrow() == Look::Covers {
-                for (i, row) in list.rows.borrow().iter().enumerate() {
-                    if row.image.as_ref() == Some(&name) {
-                        control.set_item_image(i as i64, place);
-                    }
+            for (i, row) in list.rows.borrow().iter().enumerate() {
+                if row.image.as_ref() == Some(&name) {
+                    control.set_item_image(i as i64, place);
                 }
             }
         };
-        load(&image, control.from_dip_int(COVER) as u32, Box::new(show));
+        load(&image, side as u32, Box::new(show));
     }
 
     /// Changes the control's rows into `rows`, touching only what differs: screen readers may
     /// read again whatever is put back.
     fn replace(self: &Rc<Self>, control: ListCtrl, rows: Vec<Row>) {
         let covers = *self.look.borrow() == Look::Covers;
+        let blank = self.pictured().map(|_| 0);
         let before = self.rows.replace(rows);
         let count = self.rows.borrow().len();
         for index in (count..before.len()).rev() {
@@ -359,7 +375,7 @@ impl Inner {
             if covers {
                 match old {
                     None => {
-                        control.insert_item(at, &row.label, Some(0));
+                        control.insert_item(at, &row.label, blank);
                     }
                     Some(old) if old.label != row.label => control.set_item_text(at, &row.label),
                     _ => {}
@@ -371,10 +387,13 @@ impl Inner {
             }
             for (column, text) in row.cells.iter().enumerate() {
                 if column == 0 && old.is_none() {
-                    control.insert_item(at, text, None);
+                    control.insert_item(at, text, blank);
                 } else if old.and_then(|old| old.cells.get(column)) != Some(text) {
                     control.set_item_text_by_column(at, column as i32, text);
                 }
+            }
+            if old.is_none_or(|old| old.image != row.image) {
+                self.ask_picture(index);
             }
         }
     }
@@ -433,6 +452,12 @@ impl Inner {
                     control.delete_all_items();
                     self.rows.borrow_mut().clear();
                     self.clear_pictures();
+                } else if *select != Select::Keep && self.pictures.borrow().len() > SMALL_KEPT {
+                    self.clear_pictures();
+                    // None that a row has, so that each is asked for.
+                    for row in &mut *self.rows.borrow_mut() {
+                        row.image = Some(String::new());
+                    }
                 }
                 if more {
                     control.freeze();
@@ -661,8 +686,14 @@ impl List {
         self.inner.lines.1.on_key_down(move |event| hook(event));
     }
 
-    /// `load` gets a picture by name and width, and gives it to what it's called with.
-    pub fn load_pictures_with(&self, load: impl Fn(&str, u32, Show) + 'static) {
+    /// Gives the rows their pictures, from `app`.
+    pub fn show_pictures(&self, app: &Rc<App>) {
+        let weak = Rc::downgrade(app);
+        let load = move |image: &str, side: u32, show: Show| {
+            if let Some(app) = weak.upgrade() {
+                app.cover(Some(image), side, show);
+            }
+        };
         self.inner.loader.replace(Some(Rc::new(load)));
     }
 
@@ -709,9 +740,9 @@ impl List {
                     platform::name(&table, &inner.name.borrow(), false);
                 }
             },
-            Look::Covers => inner.clear_pictures(),
-            Look::Lines => {}
+            Look::Covers | Look::Lines => {}
         }
+        inner.clear_pictures();
         inner.busy.set(false);
         if std::mem::discriminant(&old) == std::mem::discriminant(&*inner.look.borrow()) {
             return;

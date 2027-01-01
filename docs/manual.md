@@ -84,6 +84,7 @@ A group of buttons is one stop for `Tab`. The arrows move inside it.
 
 Below it all is the status bar, with the connection or the last message, and what this computer's player is
 doing. If the connection is lost, a message above the page says why, with a button to try again at once.
+When something else doesn't work, a message shows there for ten seconds, and stays in the status bar after that.
 
 ### The sidebar
 

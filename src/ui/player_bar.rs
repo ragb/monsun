@@ -302,17 +302,24 @@ impl App {
             .and_then(crate::model::Player::shown_volume);
         bar::show_volume(&bar.volume, &bar.volume_moved, volume);
         let image = queue.and_then(|q| q.image.clone());
+        // The cover is the album's, when there is one.
+        let cover_name = selected
+            .as_ref()
+            .and_then(|p| p.album.clone().or_else(|| p.title.clone()))
+            .map(|name| tr!("Cover, {name}", name = name));
         drop(live);
         self.show_position(&bar.position, &bar.length);
         if *bar.image.borrow() != image {
             let side = bar.panel.from_dip_int(COVER) as u32;
             bar.cover.set_bitmap(&blank(side));
+            platform::name_picture(&bar.cover, None);
             bar.image.replace(image.clone());
             let weak = Rc::downgrade(self);
             self.cover(image.clone().as_deref(), side, move |cover| {
                 let Some(app) = weak.upgrade() else { return };
                 if *app.player_bar.image.borrow() == image {
                     app.player_bar.cover.set_bitmap(cover);
+                    platform::name_picture(&app.player_bar.cover, cover_name.as_deref());
                 }
             });
         }

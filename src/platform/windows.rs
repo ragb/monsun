@@ -204,6 +204,12 @@ impl AccessibleImpl for Named {
     }
 }
 
+/// Names a picture for screen readers, or with `None` leaves it nameless: while it's only a
+/// placeholder.
+pub fn name_picture(window: &impl WxWidget, name: Option<&str>) {
+    self::name(window, name.unwrap_or_default(), false);
+}
+
 /// Names a window for screen readers: other than by its text, or as a `group` of what's in it.
 pub fn name(window: &impl WxWidget, name: &str, group: bool) {
     let name = name.to_owned();

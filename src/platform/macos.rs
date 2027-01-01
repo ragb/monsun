@@ -115,6 +115,23 @@ pub fn focus_toolbar(_toolbar: &ToolBar) -> bool {
 }
 
 /// Names a widget for screen readers: other than by its text, or as a `group` of what's in it.
+/// Names a picture for screen readers, as an image they can find, or with `None` has them pass
+/// it by: while it's only a placeholder.
+pub fn name_picture(widget: &impl WxWidget, name: Option<&str>) {
+    // SAFETY: wxWidgets' handle of a window on macOS is its NSView, alive as long as the widget.
+    let Some(view) = (unsafe { widget.get_handle().cast::<NSView>().as_ref() }) else {
+        return;
+    };
+    // SAFETY: every NSView has these setters, of the NSAccessibility protocol.
+    unsafe {
+        let () = msg_send![view, setAccessibilityElement: name.is_some()];
+        if let Some(name) = name {
+            let () = msg_send![view, setAccessibilityRole: ns_string!("AXImage")];
+            let () = msg_send![view, setAccessibilityLabel: &*NSString::from_str(name)];
+        }
+    }
+}
+
 pub fn name(widget: &impl WxWidget, name: &str, group: bool) {
     // A data view is read as the table in it.
     let table = table_of(widget).map(|(_, table)| table);

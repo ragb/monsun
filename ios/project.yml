@@ -49,6 +49,10 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UIBackgroundModes: [audio]
+        # Music Assistant servers are mostly plain http, at home or over a VPN, at an address the
+        # user chooses. The connection goes through Rust, but covers load through URLSession.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
         NSLocalNetworkUsageDescription: Monsun looks for Music Assistant servers on your network and connects to the one you choose.
         NSBonjourServices: [_mass._tcp]
     settings:

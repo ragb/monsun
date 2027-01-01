@@ -1218,6 +1218,22 @@
         }
       }
     },
+    "Cover, %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capa, %@"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capa, %@"
+          }
+        }
+      }
+    },
     "Done": {
       "localizations": {
         "pt-BR": {
@@ -2366,6 +2382,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pausa um leitor."
+          }
+        }
+      }
+    },
+    "Photo, %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Foto, %@"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotografia, %@"
           }
         }
       }

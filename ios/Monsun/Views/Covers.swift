@@ -1,7 +1,8 @@
 // Covers and the things built of them: cards, shelves that scroll sideways, and grids.
 //
-// Covers are only for the eyes: VoiceOver reads each card or row once, by its name, with the
-// same actions as anywhere else.
+// Small covers are only for the eyes: VoiceOver reads each card or row once, by its name, with
+// the same actions as anywhere else. The large ones, at the top of a page and in Now Playing, are
+// images VoiceOver can find, name and describe.
 
 import SwiftUI
 
@@ -22,6 +23,11 @@ struct Artwork: View {
     /// Its side in points, or `nil` to fill the width it's given.
     var size: CGFloat?
     var round = false
+    /// What VoiceOver calls it, for a large one that's worth finding. Without it, or while
+    /// there's no picture, VoiceOver passes it by.
+    var label: Text?
+
+    @State private var shown = false
 
     var body: some View {
         let pixels = (size ?? 200) * scale
@@ -32,6 +38,8 @@ struct Artwork: View {
                 AsyncImage(url: model.artworkURL(image, pixels: pixels), transaction: Transaction(animation: .easeOut)) { phase in
                     if let picture = phase.image {
                         picture.resizable().scaledToFill()
+                            .onAppear { shown = true }
+                            .onDisappear { shown = false }
                     } else {
                         placeholder
                     }
@@ -39,7 +47,10 @@ struct Artwork: View {
             }
             .clipShape(shape)
             .overlay { shape.stroke(.separator.opacity(0.5), lineWidth: 0.5) }
-            .accessibilityHidden(true)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label ?? Text(verbatim: ""))
+            .accessibilityAddTraits(.isImage)
+            .accessibilityHidden(label == nil || !shown)
     }
 
     private var shape: AnyShape {
@@ -57,8 +68,9 @@ struct Artwork: View {
 }
 
 extension Artwork {
-    init(item: MediaItem, size: CGFloat?) {
-        self.init(image: item.image, symbol: item.kind.symbol, size: size, round: item.kind == .artist)
+    init(item: MediaItem, size: CGFloat?, labeled: Bool = false) {
+        let label = item.kind == .artist ? Text("Photo, \(item.title)") : Text("Cover, \(item.title)")
+        self.init(image: item.image, symbol: item.kind.symbol, size: size, round: item.kind == .artist, label: labeled ? label : nil)
     }
 }
 

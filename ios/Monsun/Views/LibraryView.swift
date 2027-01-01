@@ -208,7 +208,7 @@ private struct ContainerHeader: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            Artwork(item: item, size: 240)
+            Artwork(item: item, size: 240, labeled: true)
                 .shadow(color: .black.opacity(0.2), radius: 16, y: 8)
             VStack(spacing: 4) {
                 Text(item.title)
@@ -265,7 +265,7 @@ private struct ArtistPage: View {
         ScrollView {
             VStack(spacing: 20) {
                 VStack(spacing: 12) {
-                    Artwork(item: artist, size: 200)
+                    Artwork(item: artist, size: 200, labeled: true)
                         .shadow(color: .black.opacity(0.2), radius: 16, y: 8)
                     Text(artist.title)
                         .font(.largeTitle.bold())

@@ -129,10 +129,15 @@ private struct PlayerScreen: View {
     @Environment(AppModel.self) private var model
     let player: PlayerInfo
 
+    /// The cover is the album's, when there is one.
+    private var coverLabel: Text? {
+        (player.queue?.current?.album ?? player.album ?? player.nowPlayingTitle).map { Text("Cover, \($0)") }
+    }
+
     var body: some View {
         ScrollView {
             VStack(spacing: 24) {
-                Artwork(image: player.image, symbol: "music.note", size: nil)
+                Artwork(image: player.image, symbol: "music.note", size: nil, label: coverLabel)
                     .frame(maxWidth: 360)
                     .shadow(color: .black.opacity(0.25), radius: 24, y: 12)
                     .scaleEffect(player.state == .playing ? 1 : 0.88)

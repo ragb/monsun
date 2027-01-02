@@ -318,6 +318,8 @@ pub fn show(
         .0
         .check_box(tr!("Say each new &track on the selected player"));
     announce.set_value(config.announce_tracks);
+    let pictures = general.0.check_box(tr!("Show &covers and photos"));
+    pictures.set_value(config.pictures);
     let step = spin(
         &general.0,
         tr!("&Volume change for each key press, in percent:"),
@@ -407,13 +409,24 @@ pub fn show(
     tabs.set_focus();
     let accepted = dialog.show_modal() == ID_OK;
     if accepted {
+        let mut later = Vec::new();
         let language = language
             .get_selection()
             .and_then(|row| *languages.get((row as usize).checked_sub(1)?)?);
         if config.language.as_deref() != language {
             config.language = language.map(str::to_owned);
-            let text = tr!("The language changes the next time you start Monsun.");
-            message(&dialog, text, crate::APP_NAME);
+            later.push(tr!("The language changes the next time you start Monsun."));
+        }
+        if config.pictures != pictures.get_value() {
+            config.pictures = pictures.get_value();
+            later.push(if config.pictures {
+                tr!("Covers and photos come back the next time you start Monsun.")
+            } else {
+                tr!("Covers and photos go the next time you start Monsun.")
+            });
+        }
+        if !later.is_empty() {
+            message(&dialog, later.join("\n"), crate::APP_NAME);
         }
         config.player_enabled = here.get_value();
         keep_name(config, &name.get_value());

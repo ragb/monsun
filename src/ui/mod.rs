@@ -81,6 +81,7 @@ fn with_app(act: impl FnOnce(&Rc<App>)) {
 pub fn run(instance: Instance, hidden: bool) -> Result<()> {
     let config = Config::load();
     i18n::start(config.language.as_deref());
+    pictures::start(config.pictures);
     wxdragon::main(move |wx| {
         translations::tell_wx();
         wx.set_app_name(crate::APP_NAME);
@@ -196,6 +197,8 @@ pub struct App {
     track: RefCell<Option<String>>,
     hotkeys: RefCell<Option<GlobalHotkeys>>,
     media: RefCell<MediaKeys>,
+    /// What this computer's player plays, as the server calls its picture, and the picture.
+    media_cover: RefCell<(Option<String>, media::Cover)>,
     tray: RefCell<Option<Tray>>,
     /// When the app started without a window, until its icon shows.
     hidden_since: Cell<Option<Instant>>,
@@ -320,6 +323,7 @@ impl App {
             track: RefCell::default(),
             hotkeys: RefCell::default(),
             media: RefCell::default(),
+            media_cover: RefCell::default(),
             tray: RefCell::default(),
             hidden_since: Cell::new(None),
             quitting: Cell::new(false),
@@ -1048,6 +1052,7 @@ impl App {
             config.announce_tracks = edited.announce_tracks;
             config.keep_in_tray = edited.keep_in_tray;
             config.details.clone_from(&edited.details);
+            config.pictures = edited.pictures;
             config.volume_step = edited.volume_step;
             config.skip_seconds = edited.skip_seconds;
             config.global_hotkeys = edited.global_hotkeys;

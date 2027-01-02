@@ -16,6 +16,7 @@ use super::commands as id;
 use super::group::tab;
 use super::home::Home;
 use super::list::{List, Look, Row};
+use super::pictures;
 use super::{App, MUSIC, PLAYERS, QUEUE};
 use crate::api::Client;
 use crate::i18n::Marked;
@@ -180,9 +181,23 @@ async fn whole(client: &Client, source: &Source) -> Source {
 fn look(entries: &[Entry]) -> fn(Vec<String>) -> Look {
     let kinds = || entries.iter().map(|e| e.item().map(|i| i.kind));
     let all = |test: fn(MediaType) -> bool| kinds().all(|kind| kind.is_some_and(test));
-    if entries.is_empty() || !all(|k| !matches!(k, MediaType::Folder | MediaType::Genre)) {
+    let pictured = || {
+        entries
+            .iter()
+            .any(|e| e.item().is_some_and(|i| i.image.is_some()))
+    };
+    if entries.is_empty() {
         |_| Look::Lines
-    } else if all(|k| matches!(k, MediaType::Track | MediaType::PodcastEpisode)) {
+    } else if !all(|k| !matches!(k, MediaType::Folder | MediaType::Genre)) {
+        if pictures::shown() && pictured() {
+            Look::Table
+        } else {
+            |_| Look::Lines
+        }
+    } else if !pictures::shown()
+        || !pictured()
+        || all(|k| matches!(k, MediaType::Track | MediaType::PodcastEpisode))
+    {
         Look::Table
     } else {
         |_| Look::Covers
@@ -297,12 +312,7 @@ impl MusicPage {
         Home::bind(app, |page| &page.shelves);
         About::bind(app);
         let page = &app.music;
-        let weak = Rc::downgrade(app);
-        page.list.load_pictures_with(move |image, side, show| {
-            if let Some(app) = weak.upgrade() {
-                app.cover(Some(image), side, show);
-            }
-        });
+        page.list.show_pictures(app);
         let weak = Rc::downgrade(app);
         page.filter.on_text_changed(move |_| {
             if let Some(app) = weak.upgrade() {

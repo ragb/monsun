@@ -12,7 +12,7 @@ use super::App;
 use super::commands as id;
 use super::group::Move;
 use super::music::{Open, Over, append_item_commands};
-use super::pictures::{Icon, blank, icon};
+use super::pictures::{self, Icon, blank, icon};
 use crate::i18n::Marked;
 use crate::library::{Listing, Source};
 use crate::model::{Item, MediaType};
@@ -170,13 +170,17 @@ impl About {
         });
     }
 
-    /// Leaves the cover out of a page of `height` where the rows need the room.
-    fn fit(&self, height: i32) {
-        let roomy = height >= self.panel.from_dip_int(ROOM);
-        if self.cover.is_shown() != roomy {
+    /// Leaves the cover out where there's none, and of a page of `height` where the rows need
+    /// the room. Gives whether that changed.
+    fn fit(&self, height: i32) -> bool {
+        let pictured = pictures::shown() && self.image.borrow().is_some();
+        let roomy = pictured && height >= self.panel.from_dip_int(ROOM);
+        let changed = self.cover.is_shown() != roomy;
+        if changed {
             self.cover.show(roomy);
             self.panel.layout();
         }
+        changed
     }
 
     fn buttons(&self) -> [&dyn WxWidget; 4] {
@@ -274,13 +278,26 @@ impl App {
         }
         let side = page.panel.from_dip_int(COVER) as u32;
         page.cover.set_bitmap(&blank(side));
+        platform::name_picture(&page.cover, None);
         page.image.replace(image.clone());
+        // Whose picture it is, for screen readers: an artist's is a photo.
+        let name = page.item.borrow().as_ref().map(|item| {
+            if item.kind == MediaType::Artist {
+                tr!("Photo, {name}", name = item.name)
+            } else {
+                tr!("Cover, {name}", name = item.name)
+            }
+        });
+        if page.fit(self.music.panel.get_size().height) {
+            self.music.panel.layout();
+        }
         let weak = Rc::downgrade(self);
         self.cover(image.clone().as_deref(), side, move |cover| {
             let Some(app) = weak.upgrade() else { return };
             // The user may be somewhere else by now.
             if *app.music.about.image.borrow() == image {
                 app.music.about.cover.set_bitmap(cover);
+                platform::name_picture(&app.music.about.cover, name.as_deref());
             }
         });
     }

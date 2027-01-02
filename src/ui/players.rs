@@ -29,6 +29,7 @@ impl PlayersPage {
 
     pub fn bind(app: &Rc<App>) {
         let list = &app.players.list;
+        list.show_pictures(app);
         let weak = Rc::downgrade(app);
         list.on_key_down(move |event| {
             let (Some(app), WindowEventData::Keyboard(key)) = (weak.upgrade(), event) else {
@@ -195,7 +196,7 @@ impl App {
                 key: p.id.clone(),
                 label: live.describe(p, here.as_deref(), selected.as_deref()),
                 cells: live.cells(p, here.as_deref(), selected.as_deref()),
-                image: None,
+                image: live.image(p).map(str::to_owned),
             })
             .collect();
         drop(live);

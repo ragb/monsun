@@ -148,7 +148,7 @@ impl Covers {
             self.scroll.scroll_coords(0, 0);
         }
         let side = self.grid.from_dip_int(COVER);
-        let size = card_size(&self.grid);
+        let size = card_size(&self.grid, true);
         let count = rows.len();
         let mut changed = false;
         while self.len() > count {
@@ -274,7 +274,7 @@ impl Covers {
     fn fit(&self, anew: bool, again: bool) {
         let width = self.scroll.get_client_size().width;
         let gap = self.grid.from_dip_int(PADDING / 2);
-        let card = card_size(&self.grid).width + gap;
+        let card = card_size(&self.grid, true).width + gap;
         let columns = (width / card).max(1);
         if self.columns.replace(columns) != columns || anew {
             let sizer = GridSizer::builder(0, columns)

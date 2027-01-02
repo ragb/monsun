@@ -1008,13 +1008,23 @@ impl App {
         self.unsaved.set(true);
     }
 
+    /// The sound of what this computer plays, as its source has it.
+    fn quality_here(&self) -> Option<String> {
+        let here = self.here()?;
+        self.live.borrow().queue_of(&here)?.quality.clone()
+    }
+
     fn refresh_local_status(&self) {
         let text = match &*self.local_status.borrow() {
             Status::Stopped if self.config.borrow().player_enabled => String::new(),
             Status::Stopped => tr!("This computer is not a player").into(),
             Status::Connecting => tr!("This computer: connecting…").into(),
             Status::Ready => tr!("This computer: ready to play").into(),
-            Status::Playing(format) => tr!("This computer: {what}", what = format),
+            // Not the format the sound comes in: the server converts everything to that one.
+            Status::Playing(_) => match self.quality_here() {
+                Some(quality) => tr!("This computer: {what}", what = quality),
+                None => tr!("This computer: playing").into(),
+            },
             Status::NoSound(reason) => tr!("This computer: no sound, {reason}", reason),
             Status::Failed(reason) => tr!("This computer: {what}", what = reason),
         };

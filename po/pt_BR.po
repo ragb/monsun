@@ -1126,6 +1126,10 @@ msgid "This computer: ready to play"
 msgstr "Este computador: pronto para tocar"
 
 #. The window and the connection
+msgid "This computer: playing"
+msgstr "Este computador: tocando"
+
+#. The window and the connection
 msgid "This computer: {what}"
 msgstr "Este computador: {what}"
 

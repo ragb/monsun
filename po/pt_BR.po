@@ -2518,3 +2518,11 @@ msgstr "Repetir: {what}"
 #. The window
 msgid "More"
 msgstr "Mais"
+
+#. A picture, for screen readers
+msgid "Cover, {name}"
+msgstr "Capa, {name}"
+
+#. An artist's picture, for screen readers
+msgid "Photo, {name}"
+msgstr "Foto, {name}"

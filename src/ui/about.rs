@@ -278,7 +278,16 @@ impl App {
         }
         let side = page.panel.from_dip_int(COVER) as u32;
         page.cover.set_bitmap(&blank(side));
+        platform::name_picture(&page.cover, None);
         page.image.replace(image.clone());
+        // Whose picture it is, for screen readers: an artist's is a photo.
+        let name = page.item.borrow().as_ref().map(|item| {
+            if item.kind == MediaType::Artist {
+                tr!("Photo, {name}", name = item.name)
+            } else {
+                tr!("Cover, {name}", name = item.name)
+            }
+        });
         if page.fit(self.music.panel.get_size().height) {
             self.music.panel.layout();
         }
@@ -288,6 +297,7 @@ impl App {
             // The user may be somewhere else by now.
             if *app.music.about.image.borrow() == image {
                 app.music.about.cover.set_bitmap(cover);
+                platform::name_picture(&app.music.about.cover, name.as_deref());
             }
         });
     }

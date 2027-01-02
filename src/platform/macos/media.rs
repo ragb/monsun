@@ -23,15 +23,18 @@ use wxdragon::prelude::Frame;
 
 use crate::ui::media::{Button, Media};
 
+/// A cover as the system takes it, or `None` for a file it can't read.
+type Artwork = Option<Retained<MPMediaItemArtwork>>;
+
 /// The controls, while they're shown. Dropping it takes them away.
 pub struct MediaControls {
     /// Each command, with what undoes its handler.
     commands: Vec<(Retained<MPRemoteCommand>, Retained<AnyObject>)>,
     /// The cover they show: its file, and what the system takes.
-    cover: RefCell<Option<(Arc<[u8]>, Option<Retained<MPMediaItemArtwork>>)>>,
+    cover: RefCell<Option<(Arc<[u8]>, Artwork)>>,
 }
 
-fn artwork(data: &[u8]) -> Option<Retained<MPMediaItemArtwork>> {
+fn artwork(data: &[u8]) -> Artwork {
     let image = NSImage::initWithData(NSImage::alloc(), &NSData::with_bytes(data))?;
     let size = image.size();
     // The block has the picture for as long as the system may ask for it.

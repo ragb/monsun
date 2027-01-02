@@ -204,8 +204,8 @@ impl AccessibleImpl for Named {
     }
 }
 
-/// Names a picture for screen readers, or with `None` leaves it nameless: while it's only a
-/// placeholder.
+/// Names a picture for screen readers, or with `None` leaves it nameless: while there's no
+/// picture.
 pub fn name_picture(window: &impl WxWidget, name: Option<&str>) {
     self::name(window, name.unwrap_or_default(), false);
 }

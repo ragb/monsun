@@ -1,10 +1,16 @@
 //! The System Media Transport Controls: media keys, headset buttons, and the media controls in
 //! quick settings and on the lock screen.
 
+use std::cell::RefCell;
+use std::sync::Arc;
+
 use windows::Foundation::{TimeSpan, TypedEventHandler};
 use windows::Media::{
     MediaPlaybackStatus, MediaPlaybackType, SystemMediaTransportControls,
     SystemMediaTransportControlsButton as Key, SystemMediaTransportControlsTimelineProperties,
+};
+use windows::Storage::Streams::{
+    DataWriter, InMemoryRandomAccessStream, RandomAccessStreamReference,
 };
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::WinRT::ISystemMediaTransportControlsInterop;
@@ -18,12 +24,25 @@ pub struct MediaControls {
     controls: SystemMediaTransportControls,
     pressed: i64,
     moved: i64,
+    /// The cover they show.
+    cover: RefCell<Option<Arc<[u8]>>>,
 }
 
 fn time(seconds: f64) -> TimeSpan {
     TimeSpan {
         Duration: (seconds * 10_000_000.0) as i64,
     }
+}
+
+fn stream(data: &[u8]) -> Result<RandomAccessStreamReference> {
+    let stream = InMemoryRandomAccessStream::new()?;
+    let writer = DataWriter::CreateDataWriter(&stream)?;
+    writer.WriteBytes(data)?;
+    // In memory, so there's nothing to wait for.
+    writer.StoreAsync()?.join()?;
+    // Or it would close with the writer.
+    writer.DetachStream()?;
+    RandomAccessStreamReference::CreateFromStream(&stream)
 }
 
 impl MediaControls {
@@ -72,6 +91,7 @@ impl MediaControls {
             controls,
             pressed,
             moved,
+            cover: RefCell::default(),
         };
         this.controls.SetIsPlayEnabled(true)?;
         this.controls.SetIsPauseEnabled(true)?;
@@ -95,6 +115,11 @@ impl MediaControls {
         music.SetTitle(&HSTRING::from(&media.title))?;
         music.SetArtist(&HSTRING::from(&media.artist))?;
         music.SetAlbumTitle(&HSTRING::from(&media.album))?;
+        if *self.cover.borrow() != media.cover {
+            let cover = media.cover.as_deref().map(stream).transpose()?;
+            display.SetThumbnail(cover.as_ref())?;
+            self.cover.replace(media.cover.clone());
+        }
         display.Update()?;
 
         let timeline = SystemMediaTransportControlsTimelineProperties::new()?;

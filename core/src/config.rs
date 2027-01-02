@@ -34,6 +34,8 @@ pub struct Config {
     pub keep_in_tray: bool,
     /// Say the new track when the selected player moves to one.
     pub announce_tracks: bool,
+    /// Show covers and photos.
+    pub pictures: bool,
     /// What rows of music say.
     pub details: Details,
     /// The orders chosen for lists of music, by kind of list. The usual ones are left out.
@@ -70,6 +72,7 @@ impl Default for Config {
             selected_player: None,
             keep_in_tray: true,
             announce_tracks: false,
+            pictures: true,
             details: Details::default(),
             orders: BTreeMap::new(),
             hide_played: false,
@@ -118,6 +121,14 @@ pub fn log_dir() -> PathBuf {
         .or_else(|| project_dirs().map(|d| d.data_local_dir().to_owned()))
         .unwrap_or_else(|| PathBuf::from("."))
         .join("logs")
+}
+
+/// Where pictures from the server are kept. They can be had again.
+pub fn pictures_dir() -> PathBuf {
+    override_dir()
+        .or_else(|| project_dirs().map(|d| d.cache_dir().to_owned()))
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("pictures")
 }
 
 fn config_file() -> PathBuf {

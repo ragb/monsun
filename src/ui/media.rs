@@ -4,12 +4,15 @@
 //! other apps have the keys the rest of the time.
 
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::json;
 use wx_utils::post_to_ui;
 
+use super::pictures::{self, load};
 use super::{App, with_app};
+use crate::api::image_url;
 use crate::model::PlayState;
 use crate::platform::MediaControls;
 
@@ -41,7 +44,15 @@ pub struct Media {
     pub seconds: Option<f64>,
     pub position: f64,
     pub speed: f64,
+    /// The cover, as the file the server gives.
+    pub cover: Cover,
 }
+
+/// The file of a cover, if there is one.
+pub type Cover = Option<Arc<[u8]>>;
+
+/// How wide the cover is there, in pixels.
+const COVER: u32 = 512;
 
 /// How long nothing may play, such as between two tracks, before the controls go.
 const GAP: Duration = Duration::from_secs(5);
@@ -149,10 +160,15 @@ impl MediaKeys {
 
 impl App {
     /// Brings the system's media controls up to date with this computer's player.
-    pub fn refresh_media(&self) {
+    pub fn refresh_media(self: &Rc<Self>) {
         let here = self
             .here()
             .filter(|p| p.available && self.local.borrow().is_some());
+        let image = here.as_ref().and_then(|player| {
+            let live = self.live.borrow();
+            live.queue_of(player)?.image.clone()
+        });
+        let cover = self.media_cover(image);
         let playing = here.map(|player| {
             let live = self.live.borrow();
             let leader = live.leader(&player);
@@ -168,6 +184,7 @@ impl App {
                 seconds,
                 position: seconds.map_or(position, |s| position.min(s)),
                 speed,
+                cover,
             };
             (leader.state, media)
         });
@@ -176,6 +193,30 @@ impl App {
                 post_to_ui(move || with_app(|app| app.media_button(button)));
             })
         });
+    }
+
+    /// The cover the server calls `image`, if it's here. If not, the controls get it once it is.
+    fn media_cover(self: &Rc<Self>, image: Option<String>) -> Cover {
+        if self.media_cover.borrow().0 == image {
+            return self.media_cover.borrow().1.clone();
+        }
+        self.media_cover.replace((image.clone(), None));
+        let url = self.account.borrow().as_ref().map(|a| a.url.clone());
+        let (Some(url), Some(id), true) = (url, &image, pictures::shown()) else {
+            return None;
+        };
+        self.work(load(image_url(&url, id, COVER)), move |app, cover| {
+            let cover = cover.inspect_err(|e| tracing::debug!("no cover: {e:#}"));
+            if let Ok(cover) = cover
+                // The system takes no drawings.
+                && !pictures::is_drawing(&cover)
+                && app.media_cover.borrow().0 == image
+            {
+                app.media_cover.borrow_mut().1 = Some(cover.into());
+                app.refresh_media();
+            }
+        });
+        None
     }
 
     fn media_button(self: &Rc<Self>, button: Button) {

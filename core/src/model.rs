@@ -692,6 +692,8 @@ pub struct QueueItem {
     pub seconds: Option<f64>,
     pub available: bool,
     pub media: Option<Item>,
+    /// What the server calls its picture.
+    pub image: Option<String>,
 }
 
 impl QueueItem {
@@ -702,6 +704,7 @@ impl QueueItem {
             seconds: number(v, "duration").filter(|s| *s > 0.0),
             available: v.get("available").and_then(Value::as_bool).unwrap_or(true),
             media: v.get("media_item").and_then(Item::parse),
+            image: image(v).or_else(|| image(v.get("media_item")?)),
         })
     }
 }

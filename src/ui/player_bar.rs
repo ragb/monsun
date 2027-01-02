@@ -12,7 +12,7 @@ use super::App;
 use super::bar::{self, NowPlaying};
 use super::commands as id;
 use super::group::{Move, tab};
-use super::pictures::{Icon, blank, icon};
+use super::pictures::{self, Icon, blank, icon};
 use crate::model::{PlayState, Repeat};
 use crate::platform;
 
@@ -23,6 +23,10 @@ pub struct PlayerBar {
     pub panel: Panel,
     cover: StaticBitmap,
     image: RefCell<Option<String>>,
+    /// What screen readers call the cover, once it's there.
+    cover_name: RefCell<Option<String>>,
+    /// Whether the cover is there, rather than on its way or none.
+    covered: Cell<bool>,
     pub now: NowPlaying,
     previous: Button,
     play: Button,
@@ -50,6 +54,7 @@ impl PlayerBar {
             .with_bitmap(Some(blank(side as u32)))
             .with_size(Size::new(side, side))
             .build();
+        cover.show(pictures::shown());
         let now = NowPlaying::new(&panel);
         let button = |text: &str, glyph| {
             let button = Button::builder(&panel).with_label(text).build();
@@ -98,6 +103,8 @@ impl PlayerBar {
             panel,
             cover,
             image: RefCell::default(),
+            cover_name: RefCell::default(),
+            covered: Cell::new(false),
             now,
             previous,
             play,
@@ -309,17 +316,27 @@ impl App {
             .map(|name| tr!("Cover, {name}", name = name));
         drop(live);
         self.show_position(&bar.position, &bar.length);
+        // A station can keep its picture while the title changes.
+        if *bar.cover_name.borrow() != cover_name {
+            if bar.covered.get() {
+                platform::name_picture(&bar.cover, cover_name.as_deref());
+            }
+            bar.cover_name.replace(cover_name);
+        }
         if *bar.image.borrow() != image {
             let side = bar.panel.from_dip_int(COVER) as u32;
             bar.cover.set_bitmap(&blank(side));
             platform::name_picture(&bar.cover, None);
+            bar.covered.set(false);
             bar.image.replace(image.clone());
             let weak = Rc::downgrade(self);
             self.cover(image.clone().as_deref(), side, move |cover| {
                 let Some(app) = weak.upgrade() else { return };
-                if *app.player_bar.image.borrow() == image {
-                    app.player_bar.cover.set_bitmap(cover);
-                    platform::name_picture(&app.player_bar.cover, cover_name.as_deref());
+                let bar = &app.player_bar;
+                if *bar.image.borrow() == image {
+                    bar.cover.set_bitmap(cover);
+                    platform::name_picture(&bar.cover, bar.cover_name.borrow().as_deref());
+                    bar.covered.set(true);
                 }
             });
         }

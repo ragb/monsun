@@ -1964,6 +1964,18 @@ msgid "The system's language"
 msgstr "O idioma do sistema"
 
 #. Preferences
+msgid "Show &covers and photos"
+msgstr "Mostrar &capas e fotos"
+
+#. Preferences
+msgid "Covers and photos come back the next time you start Monsun."
+msgstr "As capas e fotos voltam na próxima vez que você iniciar o Monsun."
+
+#. Preferences
+msgid "Covers and photos go the next time you start Monsun."
+msgstr "As capas e fotos somem na próxima vez que você iniciar o Monsun."
+
+#. Preferences
 msgid "The language changes the next time you start Monsun."
 msgstr "O idioma muda na próxima vez que você iniciar o Monsun."
 

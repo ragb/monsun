@@ -209,7 +209,14 @@ fn image(v: &Value) -> Option<String> {
 
 /// Words for an audio format, with a rank to choose the best by. `None` while the server doesn't know it.
 fn quality(format: &Value) -> Option<((bool, i64, i64), String)> {
-    let codec = some_text(format, "content_type").filter(|c| c != "?")?;
+    let known = |key| some_text(format, key).filter(|c| c != "?");
+    let file = known("content_type")?;
+    // Files like these hold sound of either kind, with loss or without.
+    let codec = if ["m4a", "mp4", "mp4a", "m4b"].contains(&file.as_str()) {
+        known("codec_type").unwrap_or(file)
+    } else {
+        file
+    };
     let value = |key| format.get(key).and_then(Value::as_i64).unwrap_or(0);
     let lossless = [
         "flac", "alac", "wav", "aiff", "dsf", "ape", "wv", "wavpack", "tak",
@@ -560,7 +567,8 @@ pub struct Queue {
     pub current: Option<Item>,
     /// The picture of what plays, as the server calls it.
     pub image: Option<String>,
-    /// What a radio station says is on.
+    /// The sound of what plays as its source has it: "OGG 320 kbps". Players get it converted.
+    pub quality: Option<String>,
     pub seconds: Option<f64>,
     pub position: Position,
     pub state: PlayState,
@@ -595,6 +603,9 @@ impl Queue {
                 .and_then(|c| c.get("media_item"))
                 .and_then(Item::parse),
             image: current.and_then(|c| image(c).or_else(|| image(c.get("media_item")?))),
+            quality: current
+                .and_then(|c| quality(c.get("streamdetails")?.get("audio_format")?))
+                .map(|(_, words)| words),
             seconds: current
                 .and_then(|c| number(c, "duration"))
                 .filter(|s| *s > 0.0),
@@ -731,6 +742,24 @@ mod tests {
         assert_eq!(item.kind, MediaType::Other);
         assert_eq!(item.title(), "X");
         assert!(Item::parse(&json!({"name": null})).is_none());
+    }
+
+    #[test]
+    fn a_queue_knows_the_sound_of_the_source_it_plays() {
+        let sound = |format: Value| {
+            let item = json!({"queue_item_id": "i", "streamdetails": {"audio_format": format}});
+            Queue::parse(&json!({"queue_id": "a", "current_item": item}))
+                .unwrap()
+                .quality
+        };
+        let lossy = json!({"content_type": "ogg", "codec_type": "vorbis", "sample_rate": 44100, "bit_depth": 16, "bit_rate": 320});
+        assert_eq!(sound(lossy).as_deref(), Some("OGG 320 kbps"));
+        let lossless = json!({"content_type": "m4a", "codec_type": "alac", "sample_rate": 48000, "bit_depth": 24, "bit_rate": 0});
+        assert_eq!(sound(lossless).as_deref(), Some("ALAC 48 kHz 24 bit"));
+        assert_eq!(sound(json!({"content_type": "?"})), None);
+        let waiting =
+            json!({"queue_id": "a", "current_item": {"queue_item_id": "i", "streamdetails": null}});
+        assert_eq!(Queue::parse(&waiting).unwrap().quality, None);
     }
 
     #[test]

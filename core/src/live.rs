@@ -211,6 +211,12 @@ impl Live {
         }
     }
 
+    /// The picture of what `player` plays, or is paused at.
+    pub fn image(&self, player: &Player) -> Option<&str> {
+        let busy = self.leader(player).state != PlayState::Idle;
+        self.queue_of(player).filter(|_| busy)?.image.as_deref()
+    }
+
     /// How far `player` is, how long the track is if it's known, and how fast it plays.
     pub fn position(&self, player: &Player) -> (f64, Option<f64>, f64) {
         let leader = self.leader(player);

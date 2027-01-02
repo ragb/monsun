@@ -101,6 +101,9 @@ struct Inner {
     name: RefCell<String>,
     /// While the app changes the rows rather than the user.
     busy: Cell<bool>,
+    /// Whether the one row says what's happening, such as that the rows are on their way,
+    /// rather than being one.
+    note: Cell<bool>,
     typed: Cell<Option<Instant>>,
     /// What's been typed to go to a row, where the control doesn't do it itself.
     finding: RefCell<String>,
@@ -592,6 +595,7 @@ impl List {
             columns: Cell::new(0),
             name: RefCell::new(name.to_owned()),
             busy: Cell::new(false),
+            note: Cell::new(false),
             typed: Cell::new(None),
             finding: RefCell::default(),
             menu_by_key: Cell::new(false),
@@ -799,7 +803,21 @@ impl List {
             (select, _) => select,
         };
         self.set_look(look);
+        self.inner.note.set(false);
         self.inner.update(rows, &select);
+    }
+
+    /// Shows `text` as the only row, in place of the rows until they come: someone on the list
+    /// hears it, and it isn't mistaken for an empty list. It's no row to act on.
+    pub fn show_note(&self, text: &str) {
+        let row = Row {
+            label: text.to_owned(),
+            cells: vec![text.to_owned()],
+            ..Row::default()
+        };
+        self.set_look(Look::Lines);
+        self.inner.note.set(true);
+        self.inner.update(vec![row], &Select::Start);
     }
 
     pub fn set_name(&self, name: &str) {
@@ -822,11 +840,13 @@ impl List {
     }
 
     pub fn selected(&self) -> Option<String> {
-        self.inner.selected()
+        self.inner.selected().filter(|_| !self.inner.note.get())
     }
 
     pub fn selected_index(&self) -> Option<usize> {
-        self.inner.selected_index()
+        self.inner
+            .selected_index()
+            .filter(|_| !self.inner.note.get())
     }
 
     /// Goes to the row with `key`, if it's there.
@@ -844,6 +864,9 @@ impl List {
     }
 
     pub fn len(&self) -> usize {
+        if self.inner.note.get() {
+            return 0;
+        }
         match self.inner.shown() {
             Shown::Lines(lines) => lines.len(),
             _ => self.inner.rows.borrow().len(),

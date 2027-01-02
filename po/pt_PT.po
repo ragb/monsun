@@ -661,6 +661,14 @@ msgid "Loading…"
 msgstr "A carregar…"
 
 #. The start screen and lists
+msgid "Searching…"
+msgstr "A pesquisar…"
+
+#. The start screen and lists
+msgid "Searching for {text}…"
+msgstr "A pesquisar {text}…"
+
+#. The start screen and lists
 msgid "Cannot open {title}: {e}"
 msgstr "Não é possível abrir {title}: {e}"
 

@@ -32,6 +32,9 @@ const AHEAD: usize = 40;
 const SETTLE: Duration = Duration::from_millis(500);
 /// Letters typed closer together than this look for a row with all of them, as in the list itself.
 const TYPING_PAUSE: Duration = Duration::from_secs(1);
+/// How long a list or search can take to come before screen readers say it's on its way.
+/// Those that come sooner go without saying.
+const SLOW: Duration = Duration::from_secs(1);
 pub const HOME_TITLE: Marked = mark!("Start");
 
 pub const SEARCH_KINDS: [(Marked, Option<MediaType>); 9] = [
@@ -115,6 +118,12 @@ struct Typed {
     waiting: bool,
 }
 
+/// Where the user was in what's open, while the list says something else is on its way.
+struct Loading {
+    row: Option<String>,
+    in_list: bool,
+}
+
 /// A track on its way to another place in its playlist. The rows show it there already.
 struct Moving {
     playlist: Item,
@@ -145,6 +154,10 @@ pub struct MusicPage {
     history: RefCell<Vec<View>>,
     /// Counts openings, so a slow answer doesn't replace what was opened after it.
     openings: Cell<u64>,
+    /// The opening whose answer hasn't come yet.
+    waiting: Cell<Option<u64>>,
+    /// While the list says that what's being opened is on its way, in place of what's open.
+    loading: RefCell<Option<Loading>>,
     loading_more: Cell<bool>,
     typed: RefCell<Option<Typed>>,
     moving: RefCell<Option<Moving>>,
@@ -282,6 +295,8 @@ impl MusicPage {
             view: RefCell::default(),
             history: RefCell::default(),
             openings: Cell::new(0),
+            waiting: Cell::new(None),
+            loading: RefCell::new(None),
             loading_more: Cell::new(false),
             typed: RefCell::default(),
             moving: RefCell::default(),
@@ -417,6 +432,9 @@ impl MusicPage {
 
     /// The row the user is on.
     pub fn entry(&self) -> Option<Entry> {
+        if self.is_loading() {
+            return None;
+        }
         if self.at_home() {
             return self.home.entry();
         }
@@ -446,6 +464,7 @@ impl MusicPage {
     }
 
     fn show(&self, view: View, select: Select<String>) {
+        self.loading.take();
         let mixed = view.source.mixed();
         let entries = &view.listing.entries;
         let wording = self.rows.borrow();
@@ -493,6 +512,39 @@ impl MusicPage {
         self.show_body();
     }
 
+    /// Shows `note` in the list, in place of what's open, until what's called `title` comes.
+    fn start_loading(&self, title: &str, note: &str) {
+        if self.loading.borrow().is_none() {
+            let loading = Loading {
+                row: self.place(),
+                in_list: self.in_list.get(),
+            };
+            self.loading.replace(Some(loading));
+        }
+        self.list.set_name(title);
+        self.list.show_note(note);
+        self.show_filter(false);
+        self.show_body();
+    }
+
+    /// Whether the list says something is on its way.
+    fn is_loading(&self) -> bool {
+        self.loading.borrow().is_some()
+    }
+
+    /// Shows what's open again, where the user was, if something else was on its way. Gives
+    /// whether it was.
+    fn stop_loading(&self) -> bool {
+        let Some(loading) = self.loading.take() else {
+            return false;
+        };
+        self.in_list.set(loading.in_list);
+        if let Some(view) = self.view.take() {
+            self.show(view, loading.row.map_or(Select::Start, Select::Key));
+        }
+        true
+    }
+
     pub fn at_home(&self) -> bool {
         self.showing(|s| *s == Source::Home)
     }
@@ -533,7 +585,9 @@ impl MusicPage {
     }
 
     pub fn set_focus(&self) {
-        if self.at_home() {
+        if self.is_loading() {
+            self.list.set_focus()
+        } else if self.at_home() {
             self.home.set_focus()
         } else if self.on_shelves() {
             self.shelves.set_focus()
@@ -547,11 +601,13 @@ impl MusicPage {
     /// Shows the parts of the page that what's open has. The focus moves before what it was on
     /// goes.
     fn show_body(&self) {
-        let (home, shelves) = (self.at_home(), self.on_shelves());
+        // What's on its way is said in the list.
+        let loading = self.is_loading();
+        let (home, shelves) = (self.at_home() && !loading, self.on_shelves() && !loading);
         let shown = [
             (&self.home.panel, home),
             (&self.shelves.panel, shelves),
-            (&self.about.panel, self.has_about()),
+            (&self.about.panel, self.has_about() && !loading),
             (&self.list.panel, !home && !shelves),
         ];
         if shown.iter().all(|(part, on)| part.is_shown() == *on) {
@@ -759,7 +815,7 @@ impl App {
             return false;
         };
         let page = &self.music;
-        let about = page.has_about();
+        let about = page.has_about() && !page.is_loading();
         type Stop<'a> = (bool, bool, Box<dyn Fn() + 'a>);
         let stops: [Stop; 4] = [
             (
@@ -843,8 +899,24 @@ impl App {
         let Some(client) = self.client() else {
             return self.fail(tr!("Not connected"));
         };
-        let opening = self.music.next_opening();
+        let page = &self.music;
+        let opening = page.next_opening();
+        page.waiting.set(Some(opening));
         self.status(&tr!("Loading {title}…", title));
+        let (note, slow) = match &source {
+            Source::Search { text, .. } => (tr!("Searching…"), tr!("Searching for {text}…", text)),
+            _ => (tr!("Loading…"), tr!("Loading {title}…", title)),
+        };
+        // Something else takes the list's place, unless it's more of the page that's open.
+        let further = matches!(how, Open::Inside | Open::Root | Open::Instead);
+        let stays = page.has_about() && source.about().is_some_and(|i| page.about.is_about(i));
+        if further && !stays {
+            page.start_loading(title, note);
+        }
+        // Not while the user types in the filter, whose rows are said when they come.
+        if how != Open::Filtered {
+            self.say_if_slow(opening, slow);
+        }
         let title = title.to_owned();
         let work = async move {
             let listing = library::list(&client, &source, &query, 0, PAGE);
@@ -856,9 +928,13 @@ impl App {
             if page.openings.get() != opening {
                 return;
             }
+            page.waiting.set(None);
             let listing = match listing {
                 Ok(listing) => listing,
-                Err(e) => return app.fail(&tr!("Cannot open {title}: {e}", title, e)),
+                Err(e) => {
+                    page.stop_loading();
+                    return app.fail(&tr!("Cannot open {title}: {e}", title, e));
+                }
             };
             let select = match how {
                 Open::Again => Select::Keep,
@@ -866,7 +942,11 @@ impl App {
                     Select::Start
                 }
             };
-            let (row, in_list) = (page.place(), page.in_list.get());
+            // Where the user was before the list said this was on its way.
+            let (row, in_list) = match page.loading.take() {
+                Some(loading) => (loading.row, loading.in_list),
+                None => (page.place(), page.in_list.get()),
+            };
             let further = matches!(how, Open::Inside | Open::Root | Open::Instead);
             let stays = !further || source.about().is_some_and(|i| page.about.is_about(i));
             let focused = page.lists_have_focus();
@@ -938,6 +1018,19 @@ impl App {
         });
     }
 
+    /// Says `text` if opening `opening` is still on its way after a moment.
+    fn say_if_slow(self: &Rc<Self>, opening: u64, text: String) {
+        let weak = Rc::downgrade(self);
+        spawn_for(&self.frame, async move {
+            sleep(SLOW).await;
+            let Some(app) = weak.upgrade() else { return };
+            let page = &app.music;
+            if page.openings.get() == opening && page.waiting.get() == Some(opening) {
+                app.speech.say_after(&text);
+            }
+        });
+    }
+
     /// Reads the next page once the user nears the end of the list.
     pub fn load_more(self: &Rc<Self>) {
         let page = &self.music;
@@ -958,8 +1051,9 @@ impl App {
             .borrow()
             .as_ref()
             .and_then(|v| Some((v.source.clone(), v.query.clone(), v.listing.next?)));
-        let (false, Some((source, query, offset)), Some(client)) =
-            (page.loading_more.get(), next, self.client())
+        // Not of what's open while something else is on its way.
+        let busy = page.loading_more.get() || page.is_loading();
+        let (false, Some((source, query, offset)), Some(client)) = (busy, next, self.client())
         else {
             return;
         };
@@ -1020,6 +1114,9 @@ impl App {
     /// finds the others by itself.
     fn type_ahead(self: &Rc<Self>, letter: char) -> bool {
         let page = &self.music;
+        if page.is_loading() {
+            return false;
+        }
         let letter = letter.to_ascii_lowercase();
         let going_on = page.typed.borrow_mut().as_mut().is_some_and(|typed| {
             let going_on = typed.at.elapsed() <= TYPING_PAUSE || typed.waiting;
@@ -1172,6 +1269,16 @@ impl App {
 
     pub fn go_back(self: &Rc<Self>) {
         let page = &self.music;
+        // Back to what was open, from what was on its way.
+        if page.stop_loading() {
+            page.next_opening();
+            page.waiting.set(None);
+            let title = (page.view.borrow().as_ref()).map_or_else(String::new, View::full_title);
+            self.show_place();
+            self.status(&title);
+            self.speech.say_after(&title);
+            return;
+        }
         let Some(mut view) = page.history.borrow_mut().pop() else {
             self.speech.say(tr!("This is the start"));
             return;

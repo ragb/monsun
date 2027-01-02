@@ -129,14 +129,11 @@ pub fn card_text(window: &impl WxWidget, title: &str, detail: &str) -> (String, 
     (text, cut)
 }
 
-/// How big a card is, with room for three lines so that all are the same.
-pub fn card_size(window: &impl WxWidget) -> Size {
+/// How big a card is, with room for three lines so that all are the same, and for a cover if
+/// any of them is `pictured`.
+pub fn card_size(window: &impl WxWidget, pictured: bool) -> Size {
     let (cover, padding) = (window.from_dip_int(COVER), window.from_dip_int(PADDING));
-    let picture = if pictures::shown() {
-        cover + padding
-    } else {
-        0
-    };
+    let picture = if pictured { cover + padding } else { 0 };
     let dc = ClientDC::new(window);
     if let Some(font) = window.get_font() {
         dc.set_font(&font);
@@ -154,11 +151,12 @@ pub fn show_cover(button: Button, cover: &Bitmap) {
 }
 
 impl Card {
-    /// `mixed` says what kind of thing it is, where there are several.
+    /// `mixed` says what kind of thing it is, where there are several. `pictured` has room for
+    /// a cover.
     fn new(
         parent: &Panel,
         (entry, key): (Entry, String),
-        mixed: bool,
+        (mixed, pictured): (bool, bool),
         which: Which,
         app: &Rc<App>,
     ) -> Self {
@@ -178,7 +176,7 @@ impl Card {
             Entry::Link { .. } => (tr!("Show all").to_owned(), String::new()),
         };
         let (text, cut) = card_text(parent, &title, &detail);
-        let size = card_size(parent);
+        let size = card_size(parent, pictured);
         let button = Button::builder(parent)
             .with_label(&text.replace('&', "&&"))
             .with_size(size)
@@ -186,7 +184,7 @@ impl Card {
         button.set_min_size(size);
         let show = move |cover: &Bitmap| show_cover(button, cover);
         let cover = parent.from_dip_int(COVER);
-        if pictures::shown() {
+        if pictured {
             show(&blank(cover as u32));
         }
         if cut {
@@ -254,6 +252,8 @@ impl Shelf {
         let mut kinds = shelf.entries.iter().filter_map(|e| Some(e.item()?.kind));
         let first = kinds.next();
         let mixed = kinds.any(|k| Some(k) != first);
+        let has = |e: &Entry| e.item().is_some_and(|i| i.image.is_some());
+        let pictured = pictures::shown() && shelf.entries.iter().any(has);
         let names = keys(&shelf.entries);
         let cards = shelf
             .entries
@@ -262,7 +262,7 @@ impl Shelf {
             // The same album is often on more than one shelf.
             .map(|(entry, key)| {
                 let key = format!("{title}/{key}");
-                Card::new(&grid, (entry, key), mixed, which, app)
+                Card::new(&grid, (entry, key), (mixed, pictured), which, app)
             })
             .collect();
         let sizer = BoxSizer::builder(Orientation::Vertical).build();

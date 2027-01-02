@@ -104,8 +104,9 @@ finished, what you played last, and recommendations from your server and music s
 ### Covers and tables
 
 Artists, albums, playlists, radio stations, podcasts and audiobooks are covers. Tracks, episodes, the queue and the
-players are tables, with a column for each detail. On Windows, tables have a small cover in each row. The arrows move through both, and typing the start of a name goes
-to it.
+players are tables, with a column for each detail. On Windows, tables have small covers in their rows. Only what has a
+picture on the server shows one, and a list where nothing does is a table. The arrows move through both, and typing
+the start of a name goes to it.
 
 Favorites, recommendations, a search of everything and genres look like the start screen, with a row for each kind.
 

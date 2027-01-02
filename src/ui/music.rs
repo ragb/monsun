@@ -182,6 +182,7 @@ fn look(entries: &[Entry]) -> fn(Vec<String>) -> Look {
             |_| Look::Lines
         }
     } else if !pictures::shown()
+        || !pictured()
         || all(|k| matches!(k, MediaType::Track | MediaType::PodcastEpisode))
     {
         Look::Table

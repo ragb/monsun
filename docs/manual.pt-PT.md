@@ -109,8 +109,9 @@ que ouviu por último e recomendações do servidor e dos serviços de música.
 ### Capas e tabelas
 
 Os artistas, álbuns, playlists, estações de rádio, podcasts e audiolivros aparecem como capas. As faixas, os
-episódios, a fila e os leitores são tabelas, com uma coluna para cada detalhe. No Windows, cada linha das tabelas tem uma capa pequena. As setas andam por umas e por outras, e
-escrever o início de um nome vai até ele.
+episódios, a fila e os leitores são tabelas, com uma coluna para cada detalhe. No Windows, as linhas das tabelas têm
+capas pequenas. Só mostra uma imagem o que a tem no servidor, e uma lista em que nada a tem é uma tabela. As setas
+andam por umas e por outras, e escrever o início de um nome vai até ele.
 
 Os favoritos, as recomendações, a pesquisa de tudo e os géneros são como o ecrã inicial, com uma fila para cada tipo.
 

@@ -207,15 +207,12 @@ fn round(data: &mut [u8], side: u32) {
     }
 }
 
-/// What's shown until the cover comes, or without one: a note on a plain square.
+/// Keeps the room of a cover until it comes, or where there's none: nothing to see.
 pub fn blank(side: u32) -> Bitmap {
-    let c = SystemSettings::get_colour(SystemColour::BtnShadow);
-    let mut data = [c.r, c.g, c.b, 60].repeat((side * side) as usize);
-    round(&mut data, side);
-    if let Some(note) = glyph(Icon::Music, side as i32, 0.4) {
-        for (pixel, note) in data.as_chunks_mut::<4>().0.iter_mut().zip(note) {
-            pixel[3] = pixel[3].max(note);
-        }
+    let mut data = vec![0; (side * side * 4) as usize];
+    // Windows takes a picture without any alpha for one that isn't transparent.
+    if let Some(alpha) = data.get_mut(3) {
+        *alpha = 1;
     }
     Bitmap::from_rgba(&data, side, side).unwrap_or_else(Bitmap::null_bitmap)
 }
@@ -236,7 +233,6 @@ pub enum Icon {
     Shuffle = 0xE8B1,
     Repeat = 0xE8EE,
     More = 0xE712,
-    Music = 0xE8D6,
 }
 
 impl Icon {
@@ -256,7 +252,6 @@ impl Icon {
             Self::Shuffle => "shuffle",
             Self::Repeat => "repeat",
             Self::More => "ellipsis",
-            Self::Music => "music.note",
         }
     }
 }

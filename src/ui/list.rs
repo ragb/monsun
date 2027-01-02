@@ -91,6 +91,8 @@ struct Inner {
     rows: RefCell<Vec<Row>>,
     /// Where each picture is among those the table or the covers have.
     pictures: RefCell<HashMap<String, i32>>,
+    /// Whether the table has pictures: once one of its rows does.
+    small: Cell<bool>,
     /// Counts the sets of pictures, so that one on its way doesn't end up in another.
     sets: Cell<u64>,
     /// How many columns the data view has.
@@ -300,7 +302,29 @@ impl Inner {
         } else {
             (SMALL, image_list_type::SMALL)
         };
-        pictures::shown().then(|| (control, control.from_dip_int(side), kind))
+        let has = kind == image_list_type::NORMAL || self.small.get();
+        (has && pictures::shown()).then(|| (control, control.from_dip_int(side), kind))
+    }
+
+    /// Takes the pictures out of the table, whose rows are as low as their text then.
+    fn without_small(&self) {
+        if let Table::Report(control) = self.table.1
+            && self.small.replace(false)
+        {
+            let none = ImageList::new(1, 1, false, 1);
+            none.add_bitmap(&blank(1));
+            control.set_image_list(none, image_list_type::SMALL);
+        }
+    }
+
+    /// Starts the table's pictures anew while it has rows, each of which is asked for again.
+    fn renew_small(&self) {
+        self.small.set(true);
+        self.clear_pictures();
+        for row in &mut *self.rows.borrow_mut() {
+            // What no row has.
+            row.image = Some(String::new());
+        }
     }
 
     /// Starts the pictures anew, with only the one for rows without.
@@ -452,11 +476,12 @@ impl Inner {
                     control.delete_all_items();
                     self.rows.borrow_mut().clear();
                     self.clear_pictures();
-                } else if *select != Select::Keep && self.pictures.borrow().len() > SMALL_KEPT {
-                    self.clear_pictures();
-                    // None that a row has, so that each is asked for.
-                    for row in &mut *self.rows.borrow_mut() {
-                        row.image = Some(String::new());
+                }
+                if *self.look.borrow() != Look::Covers {
+                    let first = !self.small.get() && rows.iter().any(|row| row.image.is_some());
+                    let full = self.pictures.borrow().len() > SMALL_KEPT;
+                    if first || (full && *select != Select::Keep) {
+                        self.renew_small();
                     }
                 }
                 if more {
@@ -562,6 +587,7 @@ impl List {
             covers: (covers, icons),
             rows: RefCell::default(),
             pictures: RefCell::default(),
+            small: Cell::new(false),
             sets: Cell::new(0),
             columns: Cell::new(0),
             name: RefCell::new(name.to_owned()),
@@ -742,6 +768,7 @@ impl List {
             },
             Look::Covers | Look::Lines => {}
         }
+        inner.without_small();
         inner.clear_pictures();
         inner.busy.set(false);
         if std::mem::discriminant(&old) == std::mem::discriminant(&*inner.look.borrow()) {
